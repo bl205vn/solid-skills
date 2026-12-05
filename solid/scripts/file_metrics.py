@@ -26,7 +26,6 @@ DEFAULT_EXCLUDES = {
     ".git", "bin", "obj", "node_modules", ".venv", "venv", "__pycache__",
     "dist", "build", "out", "target", ".vs", ".idea", ".vscode", ".tools",
     ".next", ".nuxt", "coverage", "vendor", "packages",
-    "Stardew_decompilers", "graphify-out", "doc/source_code",
 }
 
 TWO_SPACE_EXTENSIONS = {

@@ -37,7 +37,7 @@ class MetricsCLI(unittest.TestCase):
         self.write("demo.py", "# comment\nif ready:\n    send()\n\n")
         self.write("lib.js", "/* comment */\nsend(\n        value\n);\n")
         self.write("build/generated.py", "generated")
-        self.write("doc/source_code/ignored.py", "ignored")
+        self.write("node_modules/ignored.py", "ignored")
         self.write("notes.txt", "notes")
         (self.root / "binary.js").write_bytes(b"\x00binary")
         report = self.scan(".", "demo.py", "--top", "1")
@@ -48,6 +48,13 @@ class MetricsCLI(unittest.TestCase):
         self.assertEqual(self.scan("--ext", "py")["files"],
                          [dict(file="demo.py", code=2, total=4, blank=1, max_indent=1)])
         self.assertEqual(self.scan("--include-all")["files_scanned"], 3)
+
+    def test_project_specific_folders_are_opt_in_exclusions(self):
+        folders = ["Stardew_decompilers", "graphify-out", "doc/source_code"]
+        for folder in folders:
+            self.write(folder + "/sample.py", "pass")
+        self.assertEqual(self.scan(".")["files_scanned"], 3)
+        self.assertEqual(self.scan("--exclude", ",".join(folders), ".")["files_scanned"], 0)
 
     def test_indent_is_formatting(self):
         self.write("nested.js", "if (a) { if (b) { if (c) { go(); } } }")

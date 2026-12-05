@@ -11,18 +11,18 @@ Code that has grown too large.
 
 | Smell | Symptom | Refactoring |
 |-------|---------|-------------|
-| **Long Method** | > 10 lines | Extract Method |
-| **Large Class** | > 50 lines, multiple responsibilities | Extract Class |
-| **Long Parameter List** | > 3 parameters | Introduce Parameter Object |
+| **Long Method** | Distinct operations obscure the main flow | Extract an operation when its name helps the reader |
+| **Large Class** | Independent reasons to change | Separate responsibilities that evolve independently |
+| **Long Parameter List** | Callers repeatedly pass the same meaningful group | Consider a parameter object for that concept |
 | **Data Clumps** | Same group of variables appear together | Extract Class |
-| **Primitive Obsession** | Primitives instead of small objects | Wrap in Value Object |
+| **Primitive Obsession** | Callers mix up units or repeat validation | Use a value object to enforce the rule |
 
 ### 2. Object-Orientation Abusers
 Misuse of OO principles.
 
 | Smell | Symptom | Refactoring |
 |-------|---------|-------------|
-| **Switch Statements** | Type checking, large switch/if-else | Replace with Polymorphism |
+| **Switch Statements** | Adding a variant requires coordinated edits to multiple switches | Consider polymorphism for that variation |
 | **Parallel Inheritance** | Adding subclass requires adding another | Merge Hierarchies |
 | **Refused Bequest** | Subclass doesn't use parent methods | Replace Inheritance with Delegation |
 | **Alternative Classes** | Different interfaces, same concept | Rename, Extract Superclass |
@@ -63,7 +63,7 @@ Excessive coupling between classes.
 
 ### 1. Long Method
 
-**Symptom:** Method > 10 lines, doing multiple things.
+**Symptom:** Independent operations make the main flow difficult to follow. A linear utility script can stay together when each step naturally leads to the next.
 
 ```typescript
 // SMELL
@@ -103,7 +103,7 @@ function processOrder(order: Order) {
 
 ### 2. Large Class
 
-**Symptom:** Class with many responsibilities, > 50 lines.
+**Symptom:** The class serves independent responsibilities that change for different reasons.
 
 ```typescript
 // SMELL: God class
@@ -204,7 +204,7 @@ function createUser(email: Email, age: Age, address: Address) {
 
 ### 5. Switch Statements
 
-**Symptom:** Switching on type, repeated across codebase.
+**Symptom:** Several callers repeat the same dispatch and must change together. A clear local switch can stay as written.
 
 ```typescript
 // SMELL
@@ -317,10 +317,10 @@ class StripeProcessor implements PaymentProcessor {
 
 ## Prevention Strategies
 
-1. **Follow Object Calisthenics** - Rules prevent most smells
+1. **Review cohesion** - Check which operations change together before introducing a boundary
 2. **Practice TDD** - Tests reveal design problems early
 3. **Review in pairs** - Fresh eyes catch smells
-4. **Refactor continuously** - Don't let smells accumulate
+4. **Refactor within scope** - Address the design issue when it affects the requested change
 5. **Apply SOLID** - Prevents structural smells
 6. **Use static analysis** - Tools catch common issues
 

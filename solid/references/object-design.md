@@ -33,11 +33,11 @@ Every class fits one (or maybe two) stereotypes:
 
 ### The Two Questions
 
-For every class, ask:
-1. **"What pattern is this?"** - Which stereotype? Which design pattern?
-2. **"Is it doing too much?"** - Check object calisthenics rules
+When reviewing a class, ask:
+1. What responsibility does it own for its callers?
+2. Which operations change together, and which change for independent reasons?
 
-If you can't answer clearly, the class needs refactoring.
+Use a pattern when it addresses a concrete problem you found. A cohesive class can keep its current structure.
 
 ---
 
