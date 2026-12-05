@@ -192,7 +192,7 @@ If you see `throw new Error("Not implemented")` or empty method bodies, the inte
 Tight coupling to specific implementations (databases, APIs, frameworks). Hard to test, hard to swap.
 
 ### How to Apply
-Depend on interfaces, inject implementations.
+Let the caller's needs define the contract. In the example below, order confirmation needs a way to send a message. A script can accept a function such as `sendEmail(to, message)` as a parameter. The application supplies the provider-specific implementation. The class-based example expresses the same boundary with an interface.
 
 ```typescript
 // BAD: Direct dependency on concrete class
