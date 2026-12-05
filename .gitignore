@@ -1,0 +1,5 @@
+# Python bytecode and local test caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
