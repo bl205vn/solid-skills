@@ -21,6 +21,7 @@ When rules below conflict, the higher one wins:
 - Spending a few extra lines is fine if it makes the logic obvious: name an intermediate value or a boolean condition (`isEligibleForRefund`) instead of packing it into one expression.
 - No nested ternaries, no long chained one-liners, no cryptic/shortened names, no compressing code or splitting functions just to satisfy a size rule or script.
 - Prefer linear top-down flow and guard clauses.
+- Write utility scripts for the next human maintainer. Use descriptive names and keep the path from inputs to output easy to follow. For a small script, a few direct statements can be the whole design.
 - Do not split a function if the reader must jump around to follow one idea.
 
 ```typescript
@@ -126,27 +127,24 @@ See: [references/solid-principles.md](references/solid-principles.md)
 - Many instance variables suggest low cohesion (*hint*: ~2 is the exercise ideal, not a rule)
 - Distinguish between **objects** (hide data, expose behavior) and **data containers** (expose data) - don't mix types
 
-**Value objects — worthwhile when they protect an invariant or unit:**
-```typescript
-// Examples where they earn their place:
-class UserId { constructor(private readonly value: string) {} }
-class Email { constructor(private readonly value: string) { /* validate */ } }
-class Money { constructor(private readonly amount: number, private readonly currency: string) {} }
-class OrderId { constructor(private readonly value: string) {} }
+**Value objects:** A plain string is enough for an ID passed straight through. Distinct types help when two IDs have the same representation and callers can accidentally swap them.
 
-// Raw primitives are fine for simple pass-through values.
-// Prefer value objects where mixing/invalid values is a real risk:
-// RISKY: function createOrder(userId: string, email: string)
-// BETTER: function createOrder(userId: UserId, email: Email)
+```typescript
+class UserId { constructor(private readonly value: string) {} }
+class OrderId { constructor(private readonly value: string) {} }
+declare function loadOrder(owner: UserId, order: OrderId): void;
+
+const owner = new UserId("user-7");
+const order = new OrderId("order-42");
+loadOrder(owner, order);
+// loadOrder(order, owner); // TypeScript rejects the swapped IDs.
 ```
 
 See: [references/clean-code.md](references/clean-code.md)
 
 ### 4. Design with Responsibility in Mind
 
-**Ask these questions for every class:**
-1. "What pattern is this?" (Entity, Service, Repository, Factory, etc.)
-2. "Is it doing too much?" (Check object calisthenics)
+When reviewing a class, ask what responsibility it owns and which changes belong together. Consider a pattern when it addresses a specific design problem.
 
 **Object Stereotypes:**
 - **Information Holder** - Holds data, minimal behavior
@@ -213,7 +211,7 @@ In priority order:
 | Feature Envy | Move method to the envied class |
 | Data Clumps | Extract class for grouped data |
 | Primitive Obsession | Wrap in value objects |
-| Switch Statements | Replace with polymorphism |
+| Repeated switches over the same variants | Keep a clear local switch. Consider polymorphism when adding one variant repeatedly requires coordinated edits across callers. |
 | Parallel Inheritance | Merge hierarchies |
 | Speculative Generality | YAGNI - remove unused abstractions |
 
