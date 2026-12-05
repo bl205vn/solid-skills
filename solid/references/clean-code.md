@@ -308,7 +308,7 @@ function messageUser(user, message) {
   if (!user || !message || !user.acceptsMessages) {
     return;
   }
-  user.sendMessage(message);
+  const success = user.sendMessage(message);
   if (success) {
     console.log('Message sent!');
   }

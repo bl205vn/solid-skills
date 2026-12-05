@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Neutral multi-language file size and complexity metrics helper for the solid skill.
 
-Always exits with code 0. Reports neutral facts (Code, Total, Blank, MaxIndent)
+Metric values never cause a failing exit. Reports Code, Total, Blank and MaxIndent
 so the agent or developer can judge SRP/cohesion instead of enforcing rigid line limits.
 """
 
@@ -47,7 +47,7 @@ def configure_utf8_stdio() -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Report neutral line/indentation metrics for source files (always exits 0)."
+        description="Report advisory line and indentation metrics for source files."
     )
     parser.add_argument(
         "paths",
@@ -128,36 +128,31 @@ def is_excluded_relpath(rel_posix: str, exclude_names: set[str], exclude_subpath
 
 def discover_git_changed(exclude_names: set[str], exclude_subpaths: set[str]) -> tuple[list[Path], str | None]:
     try:
-        proc = subprocess.run(
-            ["git", "status", "--porcelain", "-uall"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
+        root_output = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"], stderr=subprocess.PIPE
         )
+        root = Path(os.fsdecode(root_output.rstrip(b"\r\n")))
+        status_output = subprocess.check_output(
+            ["git", "--no-optional-locks", "status", "--porcelain=v1", "-z", "-uall"],
+            cwd=root, stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError as exc:
+        return [], exc.stderr.decode("utf-8", errors="replace").strip() or "Git status unavailable."
     except OSError as exc:
         return [], f"Git unavailable: {exc}"
 
-    if proc.returncode != 0:
-        msg = (proc.stderr or proc.stdout or "Not a git repository.").strip()
-        return [], msg
-
     files: list[Path] = []
-    for raw_line in proc.stdout.splitlines():
-        if len(raw_line) < 4:
+    records = iter(status_output.split(b"\0"))
+    for record in records:
+        if not record:
             continue
-        status = raw_line[:2]
-        if "D" in status:
+        status = record[:2]
+        if b"R" in status or b"C" in status:
+            next(records)  # With -z Git puts the destination first, then the old name.
+        rel = os.fsdecode(record[3:])
+        if is_excluded_relpath(rel, exclude_names, exclude_subpaths):
             continue
-        rel = raw_line[3:].strip()
-        if " -> " in rel:
-            rel = rel.split(" -> ", 1)[1].strip()
-        rel = rel.strip('"')
-        rel_posix = rel.replace("\\", "/")
-        if is_excluded_relpath(rel_posix, exclude_names, exclude_subpaths):
-            continue
-        candidate = Path(rel)
+        candidate = Path(os.path.relpath(root / rel))
         if candidate.is_file():
             files.append(candidate)
     return files, None

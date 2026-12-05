@@ -41,7 +41,7 @@ Write the **simplest possible code** to make the test pass. Two strategies:
 
 ### REFACTOR Phase
 This is where **design happens**. Look for:
-- Duplication (but wait for Rule of Three)
+- Duplication that represents the same rule
 - Long methods to extract
 - Poor names to improve
 - Complex conditions to simplify
@@ -54,14 +54,14 @@ This is where **design happens**. Look for:
 
 ## The Rule of Three
 
-**Only extract duplication when you see it THREE times.**
+Use the third occurrence as a prompt to review whether the copies encode the same rule.
 
 Why? Wrong abstractions are worse than duplication. Wait for the pattern to emerge.
 
 ```typescript
 // Duplication #1 - Leave it
 // Duplication #2 - Note it, leave it
-// Duplication #3 - NOW extract it
+// Duplication #3 - Consider sharing if the copies should change together
 ```
 
 ## Triangulation
@@ -149,4 +149,4 @@ Start with Classic TDD to learn the technique. Add mocks when testing code with 
 4. **Skipping refactor** - This is where design lives
 5. **Testing implementation** - Test behavior, not how it's done
 6. **Abstract test names** - Use concrete examples
-7. **Extracting too early** - Wait for Rule of Three
+7. **Extracting too early** - Check whether the copies really change together

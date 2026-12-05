@@ -134,14 +134,14 @@ class User {
 
 ### BUT: The Rule of Three
 
-**Don't extract duplication until you see it THREE times.**
+A third occurrence is a useful time to ask whether the repeated code expresses one rule.
 
 Why? The wrong abstraction is worse than duplication.
 
 ```
 Duplication #1 → Leave it
 Duplication #2 → Note it, leave it
-Duplication #3 → NOW extract it
+Duplication #3 → Consider extraction if the copies should change together
 ```
 
 ### Example:
@@ -245,11 +245,7 @@ class OrderProcessor {
 ### The Boy Scout Rule:
 > "Leave the code better than you found it."
 
-Every time you touch code:
-- Improve one small thing
-- Fix one naming issue
-- Extract one method
-- Add one missing test
+During a requested refactor, a clearer name, a cohesive extraction, or a missing behavior test can help. For a scoped fix, clean up what the change introduces and keep unrelated improvements separate.
 
 ### When to Pay Down Debt:
 - When it's in your path (you're already there)
