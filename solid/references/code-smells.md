@@ -331,4 +331,4 @@ class StripeProcessor implements PaymentProcessor {
 1. **Confirm it's a problem** - Not all smells need fixing
 2. **Ensure test coverage** - Before refactoring
 3. **Refactor in small steps** - Keep tests passing
-4. **Commit frequently** - Easy to revert if needed
+4. **Review the diff** - Keep unrelated edits outside the refactor.

@@ -307,7 +307,9 @@ PostgreSQL for:
 
 ---
 
-## Red Flags in Architecture
+## When to review architecture
+
+Investigate the following when they affect a real change. For a small utility, the existing file or module can be a sufficient boundary.
 
 - **Circular dependencies** between modules
 - **Domain depending on infrastructure**

@@ -20,7 +20,7 @@ Each object should answer:
 
 ### Object Stereotypes
 
-Every class fits one (or maybe two) stereotypes:
+These terms can help describe an existing role:
 
 | Stereotype | Purpose | Example |
 |------------|---------|---------|
@@ -197,7 +197,7 @@ class Order {
 
 ## Polymorphism
 
-**Replace conditionals with types.**
+A local conditional is often enough. Consider polymorphism when real variants change independently and the same dispatch spreads across callers.
 
 ```typescript
 // BAD: Type checking
@@ -263,6 +263,8 @@ class Money {
 ```
 
 ### Entities
+
+The example assumes distinct ID and name types serve the domain. Plain fields are sufficient when no such constraints apply.
 - Have identity (survives attribute changes)
 - Usually mutable (via methods)
 - Comparable by identity

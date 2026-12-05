@@ -37,7 +37,7 @@ Write the **simplest possible code** to make the test pass. Two strategies:
    }
    ```
 
-**Prefer Fake It** when learning or unsure. Let more tests drive the real implementation.
+During a TDD exercise, a constant can be a temporary first step. Check additional inputs and implement the required behavior before delivery.
 
 ### REFACTOR Phase
 This is where **design happens**. Look for:
@@ -88,7 +88,7 @@ Higher priority = simpler. Avoid jumping to complex transformations too early.
 
 ## Arrange-Act-Assert
 
-Structure every test:
+For tests that fit Arrange–Act–Assert:
 
 ```typescript
 it('calculates total with discount', () => {
@@ -143,7 +143,7 @@ Start with Classic TDD to learn the technique. Add mocks when testing code with 
 
 ## Common Mistakes
 
-1. **Writing code before tests** - Violates the fundamental principle
+1. **Missing the red step during TDD** - Confirm that the test exposes the intended failure.
 2. **Writing too much test** - Just enough to fail
 3. **Writing too much code** - Just enough to pass
 4. **Skipping refactor** - This is where design lives

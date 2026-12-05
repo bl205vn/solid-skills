@@ -501,4 +501,4 @@ This helps recognize patterns even in unfamiliar code.
 | **Spaghetti Code** | Tangled, no structure | Refactor to layers |
 | **Golden Hammer** | Using one pattern for everything | Match pattern to problem |
 | **Premature Optimization** | Optimizing before needed | YAGNI, profile first |
-| **Copy-Paste Programming** | Duplication | Extract, Rule of Three |
+| **Copy-Paste Programming** | Repeated knowledge | Share code when the copies should change together |

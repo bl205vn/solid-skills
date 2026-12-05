@@ -115,88 +115,11 @@ class User { }
 
 Functions are the building blocks of any codebase. Clean functions are **small, focused, and readable**.
 
-### Minimize Parameters
+### Keep inputs and operations clear
 
-The fewer parameters, the easier to read and call.
+Use explicit parameters when callers can tell what each value means. Group fields that form a domain concept or are easy to transpose. Hidden state can make even a zero-argument function difficult to follow.
 
-```typescript
-// BEST: No parameters - clear intent
-createSession();
-user.save();
-
-// GOOD: One parameter - straightforward
-isValid(email);
-file.write(data);
-
-// OKAY: Two parameters - depends on context
-login('test@test.com', 'testers');
-createProduct('Carpet', 12.99);
-
-// BAD: Three+ parameters - hard to read and call
-createUser('Max', 'Max', 'test@test.com', 'testers', 31, ['Sports', 'Cooking']);
-```
-
-**Reduce parameters by grouping into objects:**
-
-```typescript
-// BAD: Many positional parameters
-createRectangle(10, 9, 30, 12);
-
-// GOOD: Parameter object
-createRectangle({ x: 10, y: 9, width: 30, height: 12 });
-```
-
-### Keep Functions Small
-
-Small functions are easier to read and force you to extract well-named helper functions.
-
-```typescript
-// BAD: Long function with mixed concerns
-function login(email, password) {
-  if (!email.includes('@') || password.length < 7) {
-    throw new Error('Invalid input!');
-  }
-  const existingUser = database.find('users', 'email', '==', email);
-  if (!existingUser) {
-    throw new Error('Could not find a user for the provided email.');
-  }
-  if (existingUser.password === password) {
-    // create a session
-  } else {
-    throw new Error('Invalid credentials!');
-  }
-}
-
-// GOOD: Small, composed functions
-function login(email, password) {
-  validateUserInput(email, password);
-  const existingUser = findUserByEmail(email);
-  existingUser.validatePassword(password);
-}
-```
-
-### Do One Thing (Levels of Abstraction)
-
-Functions should do **one thing** at **one level of abstraction**.
-
-All operations in the function body should be on the **same level** of abstraction, exactly **one level below** the function name.
-
-```typescript
-// BAD: Mixed levels of abstraction
-function printDocument(documentPath) {
-  const fsConfig = { mode: 'read', onError: 'retry' };
-  const document = fileSystem.readFile(documentPath, fsConfig);
-  const printer = new Printer('pdf');
-  printer.print(document);
-}
-
-// GOOD: Consistent abstraction level
-function printDocument(documentPath) {
-  const document = readFromFile(documentPath);
-  const printer = new Printer('pdf');
-  printer.print(document);
-}
-```
+Keep related steps together when their order tells the story. Extract a step when its name explains a decision or a distinct operation better than its implementation does.
 
 ### Split Functions Reasonably
 
@@ -475,213 +398,20 @@ When cohesion decreases, **split into smaller, more focused classes**.
 
 ---
 
-## Object Calisthenics (9 Rules)
+## Object design exercises
 
-Exercises to improve OO design. Follow strictly during practice, relax slightly in production.
+Object Calisthenics can help explore alternative designs. For production code, choose a change based on the difficulty a caller or maintainer actually faces.
 
-### 1. One Level of Indentation per Method
-
-```typescript
-// BAD: Multiple levels
-function process(orders: Order[]) {
-  for (const order of orders) {
-    if (order.isValid()) {
-      for (const item of order.items) {
-        if (item.inStock) {
-          // process...
-        }
-      }
-    }
-  }
-}
-
-// GOOD: Extract methods
-function process(orders: Order[]) {
-  orders.filter(o => o.isValid()).forEach(processOrder);
-}
-
-function processOrder(order: Order) {
-  order.items.filter(i => i.inStock).forEach(processItem);
-}
-```
-
-### 2. Don't Use the ELSE Keyword
-
-Use early returns, guard clauses, or polymorphism.
-
-```typescript
-// BAD: else
-function getDiscount(user: User): number {
-  if (user.isPremium) {
-    return 20;
-  } else {
-    return 0;
-  }
-}
-
-// GOOD: Early return
-function getDiscount(user: User): number {
-  if (user.isPremium) return 20;
-  return 0;
-}
-```
-
-### 3. Wrap All Primitives and Strings
-
-Primitives should be wrapped in domain objects when they have meaning.
-
-```typescript
-// BAD: Primitive obsession
-function createUser(email: string, age: number) { }
-
-// GOOD: Value objects
-class Email {
-  constructor(private value: string) {
-    if (!this.isValid(value)) throw new InvalidEmail();
-  }
-  private isValid(email: string): boolean { ... }
-}
-
-class Age {
-  constructor(private value: number) {
-    if (value < 0 || value > 150) throw new InvalidAge();
-  }
-}
-
-function createUser(email: Email, age: Age) { }
-```
-
-### 4. First-Class Collections
-
-Any class with a collection should have no other instance variables.
-
-```typescript
-// BAD: Collection mixed with other state
-class Order {
-  items: OrderItem[] = [];
-  customerId: string;
-  total: number;
-}
-
-// GOOD: Collection is its own class
-class OrderItems {
-  constructor(private items: OrderItem[] = []) {}
-
-  add(item: OrderItem): void { ... }
-  total(): Money { ... }
-  isEmpty(): boolean { ... }
-}
-
-class Order {
-  constructor(
-    private items: OrderItems,
-    private customerId: CustomerId
-  ) {}
-}
-```
-
-### 5. One Dot per Line (Law of Demeter)
-
-Don't chain through object graphs.
-
-```typescript
-// BAD: Train wreck
-const city = order.customer.address.city;
-
-// GOOD: Tell, don't ask
-const city = order.getShippingCity();
-```
-
-### 6. Don't Abbreviate
-
-If a name is too long to type, the class is doing too much.
-
-```typescript
-// BAD
-const custRepo = new CustRepo();
-const ord = new Ord();
-
-// GOOD
-const customerRepository = new CustomerRepository();
-const order = new Order();
-```
-
-### 7. Keep All Entities Small
-
-- Classes: < 50 lines
-- Methods: < 10 lines
-- Files: < 100 lines
-
-If larger, it's probably doing too much. Split it.
-
-### 8. No Classes with More Than Two Instance Variables
-
-Forces small, focused classes.
-
-```typescript
-// BAD: Too many variables
-class Order {
-  id: string;
-  customerId: string;
-  items: Item[];
-  total: number;
-  status: string;
-}
-
-// GOOD: Composed of smaller objects
-class Order {
-  constructor(
-    private id: OrderId,
-    private details: OrderDetails
-  ) {}
-}
-
-class OrderDetails {
-  constructor(
-    private customer: Customer,
-    private lineItems: LineItems
-  ) {}
-}
-```
-
-### 9. No Getters/Setters/Properties
-
-Objects should have behavior, not just data. Tell objects what to do.
-
-```typescript
-// BAD: Data bag with getters
-class Account {
-  getBalance(): number { return this.balance; }
-  setBalance(value: number) { this.balance = value; }
-}
-
-// Caller does the work
-if (account.getBalance() >= amount) {
-  account.setBalance(account.getBalance() - amount);
-}
-
-// GOOD: Behavior-rich object
-class Account {
-  withdraw(amount: Money): WithdrawResult {
-    if (!this.canWithdraw(amount)) {
-      return WithdrawResult.insufficientFunds();
-    }
-    this.balance = this.balance.subtract(amount);
-    return WithdrawResult.success();
-  }
-}
-
-// Caller tells, object decides
-const result = account.withdraw(amount);
-```
-
----
+- A guard clause can expose a main path. Keep an ordinary if/else when the two branches read naturally.
+- A value object can protect a unit or prevent a caller from swapping IDs. A plain value or collection works for straightforward data transfer.
+- A long chain deserves attention when it makes callers depend on internal structure. A clear sequence of collection operations can stay together.
+- Group fields and methods by what changes together. Line counts, indentation and field counts alone give no reason to split a cohesive component.
 
 ## Comments
 
 ### When to Write Comments
 
-**Only write comments to explain WHY, not WHAT or HOW.**
+Explain intent, constraints, or a non-obvious algorithm when that helps the next maintainer.
 
 Code explains what and how. Comments explain business reasons, non-obvious decisions, or warnings.
 
@@ -743,45 +473,6 @@ class OrderProcessor {
 
 ---
 
-## Clean Code Checklist
+## Review questions
 
-### Naming
-- [ ] Use **descriptive** and meaningful names
-  - Variables & Properties: Nouns or short phrases with adjectives
-  - Functions & Methods: Verbs or short phrases with adjectives
-  - Classes: Nouns
-- [ ] Be as **specific** as necessary and possible
-- [ ] Use **yes/no "questions"** for booleans (e.g. `isValid`)
-- [ ] Avoid **misleading** names
-- [ ] Be **consistent** with names (e.g. stick to `get...` instead of `fetch...`)
-
-### Comments & Formatting
-- [ ] **Most comments are bad** - avoid them!
-- [ ] Acceptable comments: legal info, warnings, regex explanations, todos
-- [ ] Use **vertical formatting**: keep related concepts close, separate unrelated ones
-- [ ] Write code **top to bottom**: called functions below calling functions
-- [ ] Use **horizontal formatting**: avoid long lines, use indentation for scope
-
-### Functions
-- [ ] **Limit parameters** - fewer is better, use objects to group
-- [ ] Functions should be **small and do one thing**
-  - Abstraction levels in the body should be **one level below** the function name
-  - **Don't mix** levels of abstraction
-  - But **avoid redundant splitting**!
-- [ ] Stay **DRY** (Don't Repeat Yourself)
-- [ ] **Avoid unexpected side effects**
-
-### Control Structures & Errors
-- [ ] Prefer **positive checks**
-- [ ] Avoid **deep nesting**
-  - Use **guard** statements and fail fast
-  - Use **polymorphism** and factory functions
-  - **Extract** control structures into separate functions
-- [ ] Use **real errors** (throw/catch) instead of synthetic error codes
-
-### Objects & Classes
-- [ ] Build either **"real objects"** or **data containers** - don't mix
-- [ ] Build **small classes** focused on a **single responsibility** (not "single method"!)
-- [ ] Build classes with **high cohesion**
-- [ ] Follow the **Law of Demeter** for real objects (avoid `this.customer.lastPurchase.date`)
-- [ ] Follow the **SOLID principles** (especially SRP and OCP for clean code)
+Can a reader trace the normal path and failures? Do names and comments explain significant choices? Would an extraction clarify a distinct operation or send the reader elsewhere to finish the same thought?

@@ -12,7 +12,7 @@ SOLID helps structure software to be flexible, maintainable, and testable. These
 God objects that do everything - hard to test, hard to change, hard to understand.
 
 ### How to Apply
-Each class handles ONE responsibility. If you find yourself saying "and" when describing what a class does, split it.
+Group operations that change for the same stakeholder or business reason. Separate independent change drivers.
 
 ```typescript
 // BAD: Multiple responsibilities
@@ -54,7 +54,7 @@ class InvoiceGenerator {
 Having to modify existing, tested code every time requirements change. Risk of breaking working features.
 
 ### How to Apply
-Design abstractions that allow new behavior through new classes, not edits to existing ones.
+Keep a local conditional for simple cases. The following extension design applies when shipping policies vary independently and edits repeatedly affect stable callers. Bug fixes can change existing logic.
 
 ```typescript
 // BAD: Must modify to add new shipping
@@ -255,8 +255,8 @@ These principles scale beyond classes:
 
 | Principle | One-Liner | Red Flag |
 |-----------|-----------|----------|
-| SRP | One reason to change | "This class handles X and Y and Z" |
-| OCP | Add, don't modify | `if/else` chains for types |
+| SRP | One reason to change | Unrelated stakeholders repeatedly require edits here |
+| OCP | Protect stable behavior | One new variant requires edits in unrelated callers |
 | LSP | Subtypes are substitutable | Type-checking in calling code |
 | ISP | Small, focused interfaces | Empty method implementations |
-| DIP | Depend on abstractions | `new ConcreteClass()` in business logic |
+| DIP | Depend on abstractions | Business rules import vendor-specific mechanisms |

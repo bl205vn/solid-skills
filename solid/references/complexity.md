@@ -169,7 +169,7 @@ function processCorporateOrder(order) {
   applyCorporateDiscount(order);
 }
 
-// After three, extract the common parts
+// These examples share a rule that should change together
 function processOrder(order: Order, postProcessing: (o: Order) => void) {
   validate(order);
   calculateTax(order);

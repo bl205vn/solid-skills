@@ -96,7 +96,7 @@ describe('Checkout Flow', () => {
 
 ## Arrange-Act-Assert (AAA)
 
-Structure EVERY test this way:
+Arrange–Act–Assert is a useful structure for behavior tests:
 
 ```typescript
 it('applies discount to premium users', () => {
