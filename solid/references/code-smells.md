@@ -2,7 +2,7 @@
 
 ## What Are Code Smells?
 
-Indicators that something MAY be wrong. Not bugs, but design problems that make code hard to understand, change, or test.
+Treat the remedies below as candidates. First identify a real cost to a caller or maintainer. Keep changes within scope and check behavior after applying a remedy.
 
 ## The Five Categories
 
@@ -42,7 +42,7 @@ Code that can be removed.
 | Smell | Symptom | Refactoring |
 |-------|---------|-------------|
 | **Comments** | Explaining bad code | Rename, Extract Method |
-| **Duplicate Code** | Copy-paste | Extract Method, Pull Up Method |
+| **Duplicate Code** | One rule must be updated in several places | Share that rule with its actual consumers |
 | **Dead Code** | Unreachable code | Delete |
 | **Speculative Generality** | "Just in case" code | Delete (YAGNI) |
 | **Lazy Class** | Class that does almost nothing | Inline Class |
@@ -54,7 +54,7 @@ Excessive coupling between classes.
 |-------|---------|-------------|
 | **Feature Envy** | Method uses another class's data extensively | Move Method |
 | **Inappropriate Intimacy** | Classes know too much about each other | Move Method, Extract Class |
-| **Message Chains** | `a.getB().getC().getD()` | Hide Delegate |
+| **Message Chains** | Callers rely on a changing internal path | Expose the decision at its owner when that reduces coupling |
 | **Middle Man** | Class only delegates | Inline Class |
 
 ---
@@ -154,7 +154,7 @@ class Order {
   }
 }
 
-// REFACTORED: Move to Customer
+// If the customer owns this rule, keep using the customer supplied by the caller.
 class Customer {
   getShippingCost(): number {
     if (this.country === 'US') {
@@ -166,20 +166,20 @@ class Customer {
 }
 
 class Order {
-  calculateShipping(): number {
-    return this.customer.getShippingCost();
+  calculateShipping(customer: Customer): number {
+    return customer.getShippingCost();
   }
 }
 ```
 
 ### 4. Primitive Obsession
 
-**Symptom:** Using primitives for domain concepts.
+**Symptom:** Inputs get transposed or callers enforce the same constraint inconsistently. Keep plain values where the contract is clear.
 
 ```typescript
 // SMELL
 function createUser(email: string, age: number, zipCode: string) {
-  // No validation, easy to pass wrong values
+  // Suppose several entry points repeat these checks.
   if (!email.includes('@')) throw new Error();
   if (age < 0) throw new Error();
 }
@@ -187,18 +187,20 @@ function createUser(email: string, age: number, zipCode: string) {
 // REFACTORED: Value objects
 class Email {
   constructor(private value: string) {
-    if (!value.includes('@')) throw new InvalidEmail();
+    if (!value.includes('@')) throw new Error();
   }
 }
 
 class Age {
   constructor(private value: number) {
-    if (value < 0 || value > 150) throw new InvalidAge();
+    if (value < 0) throw new Error();
   }
 }
 
-function createUser(email: Email, age: Age, address: Address) {
-  // Type system prevents invalid data
+function createUser(email: string, age: number, zipCode: string) {
+  const checkedEmail = new Email(email);
+  const checkedAge = new Age(age);
+  // Continue creation with checkedEmail, checkedAge and the original zipCode.
 }
 ```
 
@@ -256,16 +258,18 @@ class Order {
   }
 }
 
-// REFACTORED: Tell, don't ask
+// Alternative when the contract requires all-or-nothing reservation.
+// This changes partial failure behavior. Check duplicate SKUs and atomicity.
 class Inventory {
   reserve(items: OrderItem[]): ReserveResult {
-    // Inventory manages its own state
-    for (const item of items) {
+    // Sum quantities per SKU. In a shared store, check and deduct atomically.
+    const totals = sumQuantitiesBySku(items);
+    for (const item of totals) {
       if (!this.canReserve(item)) {
         return ReserveResult.outOfStock(item);
       }
     }
-    this.deductStock(items);
+    this.deductStock(totals);
     return ReserveResult.success();
   }
 }
@@ -302,7 +306,8 @@ class StripeProcessor implements PaymentProcessor {
   scheduleRecurring() { throw new Error('Not implemented'); }
 }
 
-// REFACTORED: YAGNI
+// Keep this contract only if callers need a substitution boundary.
+// Otherwise call the concrete processor directly.
 interface PaymentProcessor {
   process(): void;
 }
@@ -315,20 +320,11 @@ class StripeProcessor implements PaymentProcessor {
 
 ---
 
-## Prevention Strategies
+## Review apparent improvements
 
-1. **Review cohesion** - Check which operations change together before introducing a boundary
-2. **Practice TDD** - Tests reveal design problems early
-3. **Review in pairs** - Fresh eyes catch smells
-4. **Refactor within scope** - Address the design issue when it affects the requested change
-5. **Apply SOLID** - Prevents structural smells
-6. **Use static analysis** - Tools catch common issues
+- **Shorter files.** Follow one behavior through all partial definitions. If the same state still changes in the same places and the reader now needs three files, the split added work.
+- **Shorter functions.** Compare `step1`, `step2` and a shared cursor with an ordered parse that names the grammar decisions. Keep a helper when its name and contract remove a detail the caller can safely forget.
+- **Fewer dependencies on paper.** A global registry, wrapper or event can conceal the same dependencies. Identify the real writers, subscribers and failure paths. Verify ordering and cleanup.
+- **Fewer lines.** Check whether dense expressions hide evaluation order, comments conceal an unclear owner or tests lost an important assertion.
 
----
-
-## When You Find a Smell
-
-1. **Confirm it's a problem** - Not all smells need fixing
-2. **Ensure test coverage** - Before refactoring
-3. **Refactor in small steps** - Keep tests passing
-4. **Review the diff** - Keep unrelated edits outside the refactor.
+Repair introduced problems within scope. Report unrelated findings separately. For behavior-sensitive refactors compare returned values, mutations and errors before and after. The sketches above omit integration details and are not interchangeable patches.

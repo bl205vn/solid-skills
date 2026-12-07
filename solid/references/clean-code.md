@@ -2,49 +2,21 @@
 
 > Parts of this guide are based on concepts from the **"Clean Code" course summary** by [Academind GmbH / Maximilian Schwarzmuller](https://academind.com) (c) 2020.
 
-## What is Clean Code?
+## Naming principles
 
-Code that is:
-- **Easy to understand** - reveals intent clearly
-- **Easy to change** - modifications are localized
-- **Easy to test** - dependencies are injectable
-- **Simple** - no unnecessary complexity
+### 1. Consistency and context
 
-## The Human-Centered Approach
-
-Code has THREE consumers:
-1. **Users** - get their needs met
-2. **Customers** - make or save money
-3. **Developers** - must maintain it
-
-Design for all three, but remember: **developers read code 10x more than they write it.**
-
-## Naming Principles
-
-### 1. Consistency & Uniqueness (HIGHEST PRIORITY)
-Same concept = same name everywhere. One name per concept.
-
-```typescript
-// BAD: Inconsistent names for same concept
-getUserById(id)
-fetchCustomerById(id)
-retrieveClientById(id)
-
-// GOOD: Consistent
-getUser(id)
-getOrder(id)
-getProduct(id)
-```
+Start with the term a maintainer would search for. Use it consistently from folder and file to entry point, decision and test. Distinguish a user from a customer when the domain does. Preserve names that form part of a public contract.
 
 ### 2. Understandability
-Use domain language, not technical jargon.
+Use the feature's vocabulary.
 
 ```typescript
 // BAD: Technical
 const arr = users.filter(u => u.isActive);
 
 // GOOD: Domain language
-const activeCustomers = users.filter(user => user.isActive);
+const activeUsers = users.filter(user => user.isActive);
 ```
 
 ### 3. Specificity
@@ -105,7 +77,7 @@ const userData = user; // 'Data' adds nothing
 class UserClass { }    // 'Class' adds nothing
 
 // GOOD
-const user = user;
+const user = findUser(id);
 class User { }
 ```
 
@@ -159,7 +131,7 @@ function createUser(email, password) {
 A side effect is unexpected when the function name doesn't imply it.
 
 ```typescript
-// BAD: Unexpected side effect - name says "validate", but creates a session
+// Unexpected effect in a validation function
 function validateUserInput(email, password) {
   if (!isEmail(email) || passwordIsInvalid(password)) {
     throw new Error('Invalid input!');
@@ -167,7 +139,7 @@ function validateUserInput(email, password) {
   createSession();  // unexpected!
 }
 
-// GOOD: Move side effect out, or rename to imply it
+// After removing createSession from validateUserInput, call it once here.
 function validateAndInitSession(email, password) {
   validateUserInput(email, password);
   createSession();
@@ -185,7 +157,7 @@ Control structures (`if`, `for`, `while`, `switch`) can lead to suboptimal code.
 Use positive wording in conditions when possible.
 
 ```typescript
-// GOOD: Positive check - zero thinking required
+// Positive check for the invalid state
 if (isEmpty(blogContent)) {
   // throw error
 }
@@ -272,89 +244,13 @@ function connectDatabase(uri) {
 }
 ```
 
-#### 3. Use Polymorphism & Factory Functions
+#### 3. Make dispatch explicit
 
-Replace duplicated conditional logic with polymorphic objects.
+Keep a straightforward branch for local variation. When several callers repeat the same dispatch, consider centralizing that decision. Before replacing independent checks with a factory, verify what happens if **both** options match or neither does. Returning the first match can silently drop work.
 
-```typescript
-// BAD: Repeated type checks
-function processTransaction(transaction) {
-  if (isPayment(transaction)) {
-    if (usesCreditCard(transaction)) {
-      processCreditCardPayment(transaction);
-    }
-    if (usesPayPal(transaction)) {
-      processPayPalPayment(transaction);
-    }
-  } else {
-    if (usesCreditCard(transaction)) {
-      processCreditCardRefund(transaction);
-    }
-    if (usesPayPal(transaction)) {
-      processPayPalRefund(transaction);
-    }
-  }
-}
+#### 4. Preserve failure semantics
 
-// GOOD: Factory function with polymorphic object
-function getProcessors(transaction) {
-  if (usesCreditCard(transaction)) {
-    return { processPayment: processCreditCardPayment, processRefund: processCreditCardRefund };
-  }
-  if (usesPayPal(transaction)) {
-    return { processPayment: processPayPalPayment, processRefund: processPayPalRefund };
-  }
-}
-
-function processTransaction(transaction) {
-  const processors = getProcessors(transaction);
-  if (isPayment(transaction)) {
-    processors.processPayment(transaction);
-  } else {
-    processors.processRefund(transaction);
-  }
-}
-```
-
-#### 4. Embrace Errors (throw instead of error codes)
-
-```typescript
-// BAD: Synthetic errors with status codes
-function createUser(email, password) {
-  const inputValidity = validateInput(email, password);
-  if (inputValidity.code === 1 || inputValidity.code === 2) {
-    console.log(inputValidity.message);
-    return;
-  }
-  // ... continue
-}
-
-// GOOD: Use real errors with try-catch
-function handleSignupRequest(request) {
-  try {
-    createUser(request.email, request.password);
-  } catch (error) {
-    console.log(error.message);
-  }
-}
-
-function createUser(email, password) {
-  validateInput(email, password);
-  // ... continue
-}
-
-function validateInput(email, password) {
-  if (!email.includes('@') || password.length < 7) {
-    throw new Error('Input is invalid!');
-  }
-  const existingUser = findUserByEmail(email);
-  if (existingUser) {
-    throw new Error('Email is already taken!');
-  }
-}
-```
-
----
+Follow the caller's error contract. Changing a returned failure into an exception or catching and logging it can break recovery. When flattening conditions, preserve evaluation order, short-circuiting, cleanup and any visible effects.
 
 ## Classes & Objects
 
@@ -385,18 +281,11 @@ class User {
 }
 ```
 
-Both are valid - use the right kind for the right job. **Don't mix types**: don't access internals of objects, and don't add behavior to data containers.
+A record can carry plain data. An object can protect an invariant. Choose according to the caller's needs.
 
-### Class Cohesion
+### Class cohesion
 
-**Cohesion** = how much methods use class properties. High cohesion means every method uses most properties.
-
-- **High cohesion** → well-designed, focused class
-- **Low cohesion** → should probably be a data container or split into smaller classes
-
-When cohesion decreases, **split into smaller, more focused classes**.
-
----
+Look for rules and state that must change together. Field usage is a clue. Split only when the resulting responsibilities are easier to locate and understand and the boundary preserves ownership.
 
 ## Object design exercises
 
@@ -450,7 +339,7 @@ if (user.canAccessPremiumFeatures()) { }
 ### Horizontal Spacing
 - Consistent indentation
 - Space around operators
-- Max line length ~80-120 characters
+- Follow the project's formatter. Break a line where it exposes a decision or intermediate value.
 
 ### Storytelling
 Code should read top-to-bottom like a story. High-level at top, details below.

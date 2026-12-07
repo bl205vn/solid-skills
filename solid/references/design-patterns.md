@@ -25,9 +25,7 @@ Patterns should solve problems you HAVE, not problems you MIGHT have.
 
 **Purpose:** Ensure only one instance exists.
 
-**When to use:** Global configuration, connection pools, logging.
-
-**Warning:** Often overused. Consider dependency injection instead.
+Use only when one shared lifetime is required and ownership, initialization, cleanup and test isolation are clear. One instance constructed at startup and passed to callers may suffice. The static example below hides access from signatures. Moving mutable fields behind it still leaves shared state.
 
 ```typescript
 class Logger {
@@ -50,7 +48,7 @@ class Logger {
 
 **Purpose:** Create objects without specifying exact class.
 
-**When to use:** Object creation logic is complex, or varies by type.
+Use when creation varies by type or a construction rule needs a clear owner. A direct constructor is enough for a single straightforward case.
 
 ```typescript
 interface Notification {
@@ -76,7 +74,7 @@ class NotificationFactory {
 
 **Purpose:** Construct complex objects step by step.
 
-**When to use:** Objects with many optional parameters, test data creation.
+Consider for constrained construction or complex fixtures. Prefer named fields with simple defaults when that is enough.
 
 ```typescript
 class UserBuilder {
@@ -178,7 +176,7 @@ class OldPaymentAdapter implements PaymentGateway {
 
 **Purpose:** Add behavior to objects dynamically.
 
-**When to use:** Adding features without modifying existing code.
+Use when independently composable behavior is needed. Check the actual call order and which steps run if an inner call throws.
 
 ```typescript
 interface Notifier {
@@ -348,7 +346,7 @@ class ShoppingCart {
 
 **Purpose:** Notify multiple objects about state changes.
 
-**When to use:** Event systems, pub/sub, reactive updates.
+Use for independent subscribers with a reason to react separately. Keep a required ordered step such as saving before confirmation explicit. Trace registration, dispatch, listener lifetime and failures. In this synchronous sketch, one thrown error stops later listeners. Test that policy and unsubscribe on teardown.
 
 ```typescript
 interface Observer {
@@ -497,8 +495,8 @@ This helps recognize patterns even in unfamiliar code.
 
 | Anti-Pattern | Problem | Solution |
 |--------------|---------|----------|
-| **God Object** | Class does everything | Split by responsibility |
-| **Spaghetti Code** | Tangled, no structure | Refactor to layers |
+| **God Object** | Unrelated features compete for ownership | Isolate a responsibility when its boundary improves the affected flow |
+| **Spaghetti Code** | Tangled control flow | Make decisions, order and effects explicit at the owner |
 | **Golden Hammer** | Using one pattern for everything | Match pattern to problem |
 | **Premature Optimization** | Optimizing before needed | YAGNI, profile first |
 | **Copy-Paste Programming** | Repeated knowledge | Share code when the copies should change together |

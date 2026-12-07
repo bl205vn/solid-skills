@@ -1,5 +1,7 @@
 # Test-Driven Development
 
+Use this loop when the project or user requires TDD or test-first work fits the risk. For other changes choose [appropriate checks](testing.md). The usual [source review](../SKILL.md#measure-and-decide) covers the final change, including test files. Repeating the entire review for each red/green step is unnecessary.
+
 ## The Core Loop
 
 ```
@@ -42,90 +44,21 @@ During a TDD exercise, a constant can be a temporary first step. Check additiona
 ### REFACTOR Phase
 This is where **design happens**. Look for:
 - Duplication that represents the same rule
-- Long methods to extract
+- Distinct operations whose names would clarify the caller
 - Poor names to improve
 - Complex conditions to simplify
 
-## The Three Laws of TDD
+## Constraints within a test-first cycle
 
-1. **No production code** without a failing test
-2. **No more test code** than sufficient to fail (compilation failures count)
+1. When changing behavior, start with a failing test. For a behavior-preserving refactor, start with passing characterization tests and keep them green.
+2. Observe the expected failure. A missing API can be the intended failure. A broken runner or unrelated import error cannot verify a regression.
 3. **No more production code** than sufficient to pass the one failing test
-
-## The Rule of Three
-
-Use the third occurrence as a prompt to review whether the copies encode the same rule.
-
-Why? Wrong abstractions are worse than duplication. Wait for the pattern to emerge.
-
-```typescript
-// Duplication #1 - Leave it
-// Duplication #2 - Note it, leave it
-// Duplication #3 - Consider sharing if the copies should change together
-```
 
 ## Triangulation
 
-Each new test "sculpts" the solution toward a general, robust implementation.
+Choose an additional input that distinguishes a general rule from a shortcut. If zero is a valid count, test zero, an absent value and an ordinary count. Confirm that the example fails for the intended reason before the fix. After refactoring, run it again along with relevant existing tests.
 
-Think of **degrees of freedom** - like a car that needs forward/back, left/right, and rotation. Each test carves out one degree of freedom until the implementation handles all cases.
-
-## Transformation Priority Premise
-
-When going from RED to GREEN, prefer simpler transformations:
-
-| Priority | Transformation |
-|----------|----------------|
-| 1 | {} → nil |
-| 2 | nil → constant |
-| 3 | constant → variable |
-| 4 | unconditional → conditional |
-| 5 | scalar → collection |
-| 6 | statement → recursion |
-| 7 | value → mutated value |
-
-Higher priority = simpler. Avoid jumping to complex transformations too early.
-
-## Arrange-Act-Assert
-
-For tests that fit Arrange–Act–Assert:
-
-```typescript
-it('calculates total with discount', () => {
-  // ARRANGE - Set up the world
-  const order = new Order();
-  order.addItem({ price: 100 });
-  const discount = new PercentDiscount(10);
-
-  // ACT - Execute the behavior
-  const total = order.calculateTotal(discount);
-
-  // ASSERT - Verify the outcome
-  expect(total).toBe(90);
-});
-```
-
-## Writing Tests Backwards
-
-Sometimes it helps to write AAA in reverse:
-1. Write the ASSERT first - what do you want to verify?
-2. Write the ACT - what action produces that result?
-3. Write the ARRANGE - what setup is needed?
-
-## Test Naming Principles
-
-- Use **behavior-driven names** with domain language
-- Provide **concrete examples**, not abstract statements
-- **One example per test** for easy debugging
-- Avoid leaking implementation details
-
-```typescript
-// BAD: Technical, implementation-focused
-it('should set the data property to 1', () => { ... });
-
-// GOOD: Behavior-focused, domain language
-it('should recognize "mom" as a palindrome', () => { ... });
-```
+For duplicated rules see [complexity](complexity.md). For test structure, naming and doubles see [testing](testing.md).
 
 ## Classic vs Mockist TDD
 
@@ -139,14 +72,14 @@ it('should recognize "mom" as a palindrome', () => { ... });
 - Faster tests, more isolated
 - Best for: Classes with infrastructure dependencies
 
-Start with Classic TDD to learn the technique. Add mocks when testing code with databases, APIs, etc.
+Prefer deterministic real collaborators when practical. A mock can exercise timeout handling without verifying the provider's actual timeout behavior.
 
 ## Common Mistakes
 
 1. **Missing the red step during TDD** - Confirm that the test exposes the intended failure.
 2. **Writing too much test** - Just enough to fail
 3. **Writing too much code** - Just enough to pass
-4. **Skipping refactor** - This is where design lives
+4. **Skipping design review** - Inspect the result and refactor only when there is a concrete gain
 5. **Testing implementation** - Test behavior, not how it's done
 6. **Abstract test names** - Use concrete examples
 7. **Extracting too early** - Check whether the copies really change together

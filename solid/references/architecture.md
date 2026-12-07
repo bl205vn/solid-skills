@@ -1,320 +1,37 @@
-# Software Architecture
+# Architecture a maintainer can navigate
 
-## The Goal of Architecture
+## Start at the feature
 
-Enable the development team to:
-1. **Add** features with minimal friction
-2. **Change** existing features safely
-3. **Remove** features cleanly
-4. **Test** features in isolation
-5. **Deploy** independently when possible
+Use a term a user, issue or test would mention. Search paths, exported symbols, route names and registrations. Follow a successful input and a failure to the decision that controls the result. Check both callers and downstream effects. A newcomer should be able to tell where to make the next change without knowing the project's history.
 
-## Architectural Principles
+For example, a receipt total displays incorrectly. Search for `Receipt`. Follow `ReceiptPreview` → `calculateReceiptTotal` → `formatCurrency` → render. A tax-rule change belongs with calculation. A decimal separator belongs with formatting. If search leads only to a comment above `Phase3.run`, preserve a feature-named entry point or registration and name the actual decision. Adding a forwarding class just to create a search hit increases the work of tracing.
 
-### 1. Vertical Boundaries (Features/Slices)
+For framework callbacks, trace both registration and invocation. For asynchronous work, locate the producer, payload, consumers, ordering, cancellation, retry and error owner where relevant. A direct call is usually clearer for one required synchronous result. For independent subscribers, verify that a failed notification cannot silently change the promised outcome of a completed operation.
 
-Organize by **feature**, not by technical layer.
+## Pick a boundary from the next change
 
-```
-BAD: Layer-first
-src/
-  controllers/
-    UserController.ts
-    OrderController.ts
-  services/
-    UserService.ts
-    OrderService.ts
-  repositories/
-    UserRepository.ts
-    OrderRepository.ts
+| Observation | Smallest useful response |
+| --- | --- |
+| One linear import reads, validates and writes in a clear order | Keep the sequence together. Isolate a rule if it changes independently. |
+| A feature spans several conventional layers | Retain the conventions. Use matching feature vocabulary across the route, implementation and tests. |
+| One feature repeatedly touches unrelated modules | Identify which files change for the same reason. Consider grouping those operations when the task permits. |
+| Two features share a business rule hidden in one screen | Give the rule to the narrowest owner both can depend on. Keep each screen's presentation local. |
+| Business logic interprets vendor-specific rows | Translate at the integration boundary. Give policy the facts it needs through a function, record or existing interface. |
+| Several partial files manipulate one object | Inspect the combined state, call order and change drivers. Separate generated code where the toolchain requires it. |
 
-GOOD: Feature-first
-src/
-  users/
-    UserController.ts
-    UserService.ts
-    UserRepository.ts
-  orders/
-    OrderController.ts
-    OrderService.ts
-    OrderRepository.ts
-```
+A feature-first directory can keep changes local. A layered repository can be equally searchable. Do not introduce a directory tree, domain model, public barrel, service per feature or shared utilities package without a concrete need.
 
-**Why:** Changes to "users" feature stay in `users/`. High cohesion within features.
+## Policy and infrastructure
 
-### 2. Horizontal Boundaries (Layers)
+Layered designs separate presentation, rules and storage where these change independently. In ports-and-adapters or Clean Architecture, the inner policy defines what it needs. The outer adapter translates and implements that contract. Construction code can wire concrete dependencies. Inspect imports and data types as well as call direction.
 
-Separate concerns into layers with clear dependencies.
+For example, an exporter that needs selected rows can accept rows directly. Introducing a repository just to return those rows would duplicate an existing boundary. A second storage provider with a different schema may justify a reader contract. Preserve ordering, missing-value behavior and error semantics for both.
 
-```
-┌──────────────────────────────────────┐
-│           Presentation               │  UI, Controllers, CLI
-├──────────────────────────────────────┤
-│           Application                │  Use Cases, Orchestration
-├──────────────────────────────────────┤
-│             Domain                   │  Business Logic, Entities
-├──────────────────────────────────────┤
-│          Infrastructure              │  Database, APIs, External
-└──────────────────────────────────────┘
-```
+Middleware can centralize cross-cutting rules such as authorization. Verify which routes activate it, when it runs and how errors reach callers. Avoid hiding feature decisions in global interception or shared mutable context.
 
-### 3. The Dependency Rule
+## Verify the boundary
 
-**Dependencies point INWARD.**
-
-```
-Infrastructure → Application → Domain
-      ↓               ↓            ↓
-   (outer)        (middle)      (inner)
-```
-
-- Inner layers know NOTHING about outer layers
-- Domain has zero dependencies on infrastructure
-- Use interfaces to invert dependencies
-
-```typescript
-// Domain defines the interface (inner)
-interface UserRepository {
-  save(user: User): Promise<void>;
-  findById(id: UserId): Promise<User | null>;
-}
-
-// Infrastructure implements it (outer)
-class PostgresUserRepository implements UserRepository {
-  save(user: User): Promise<void> {
-    // SQL here
-  }
-}
-
-// Domain service uses the interface
-class UserService {
-  constructor(private repo: UserRepository) {} // Depends on abstraction
-}
-```
-
-### 4. Contracts
-
-Interfaces define boundaries between components.
-
-```typescript
-// The contract
-interface PaymentGateway {
-  charge(amount: Money, card: CardDetails): Promise<ChargeResult>;
-  refund(chargeId: string): Promise<RefundResult>;
-}
-
-// Multiple implementations possible
-class StripeGateway implements PaymentGateway { }
-class PayPalGateway implements PaymentGateway { }
-class MockGateway implements PaymentGateway { }  // For tests
-```
-
-### 5. Cross-Cutting Concerns
-
-Concerns that span multiple features: logging, auth, validation, error handling.
-
-**Options:**
-- Middleware/interceptors
-- Decorators
-- Aspect-oriented approaches
-- Base classes (use sparingly)
-
-```typescript
-// Middleware approach
-class LoggingMiddleware {
-  handle(request: Request, next: Handler): Response {
-    console.log(`Request: ${request.path}`);
-    const response = next(request);
-    console.log(`Response: ${response.status}`);
-    return response;
-  }
-}
-```
-
-### 6. Conway's Law
-
-> "Organizations design systems that mirror their communication structure."
-
-**Implication:** Team structure affects architecture. Align both intentionally.
-
----
-
-## Common Architectural Styles
-
-### Layered Architecture
-
-Traditional layers: Presentation → Business → Persistence
-
-**Pros:** Simple, well-understood
-**Cons:** Can become a "big ball of mud" without discipline
-
-### Hexagonal Architecture (Ports & Adapters)
-
-Domain at center, adapters around the edges.
-
-```
-        ┌─────────────────────┐
-        │     HTTP Adapter    │
-        └─────────┬───────────┘
-                  │
-┌─────────────────▼─────────────────┐
-│              DOMAIN                │
-│   ┌─────────────────────────┐     │
-│   │      Business Logic      │     │
-│   │      Use Cases           │     │
-│   └─────────────────────────┘     │
-└─────────────────┬─────────────────┘
-                  │
-        ┌─────────▼───────────┐
-        │   Database Adapter   │
-        └─────────────────────┘
-```
-
-**Ports:** Interfaces defined by the domain
-**Adapters:** Implementations that connect to the outside world
-
-### Clean Architecture
-
-Similar to Hexagonal, with explicit layers:
-
-1. **Entities** - Enterprise business rules
-2. **Use Cases** - Application business rules
-3. **Interface Adapters** - Controllers, Presenters, Gateways
-4. **Frameworks & Drivers** - Web, DB, External interfaces
-
----
-
-## Feature-Driven Structure (Frontend)
-
-```
-src/
-  features/
-    auth/
-      components/
-        LoginForm.tsx
-        SignupForm.tsx
-      hooks/
-        useAuth.ts
-      services/
-        authService.ts
-      types/
-        auth.types.ts
-      index.ts  # Public API
-    checkout/
-      components/
-      hooks/
-      services/
-      types/
-      index.ts
-  shared/
-    components/  # Truly shared UI
-    hooks/       # Truly shared hooks
-    utils/       # Truly shared utilities
-```
-
----
-
-## Feature-Driven Structure (Backend)
-
-```
-src/
-  modules/
-    users/
-      domain/
-        User.ts
-        UserRepository.ts  # Interface
-      application/
-        CreateUser.ts      # Use case
-        GetUser.ts         # Use case
-      infrastructure/
-        PostgresUserRepo.ts
-      presentation/
-        UserController.ts
-        UserDTO.ts
-    orders/
-      domain/
-      application/
-      infrastructure/
-      presentation/
-  shared/
-    domain/        # Shared value objects
-    infrastructure/ # Shared infra utilities
-```
-
----
-
-## The Walking Skeleton
-
-Start with a minimal end-to-end slice:
-
-1. **Thinnest possible feature** that touches all layers
-2. **Deployable** from day one
-3. **Proves the architecture** works
-
-Example walking skeleton for e-commerce:
-- User can view ONE product (hardcoded)
-- User can add it to cart
-- User can "checkout" (just logs)
-
-From there, flesh out each feature fully.
-
----
-
-## Testing Architecture
-
-```
-┌────────────────────────────────────────────┐
-│            E2E / Acceptance Tests          │  Few, slow, high confidence
-├────────────────────────────────────────────┤
-│            Integration Tests               │  Some, medium speed
-├────────────────────────────────────────────┤
-│              Unit Tests                    │  Many, fast, isolated
-└────────────────────────────────────────────┘
-```
-
-**Test by layer:**
-- **Domain:** Unit tests (most tests here)
-- **Application:** Integration tests with mocked infra
-- **Infrastructure:** Integration tests with real dependencies
-- **E2E:** Critical paths only
-
----
-
-## Architecture Decision Records (ADRs)
-
-Document significant decisions:
-
-```markdown
-# ADR 001: Use PostgreSQL for persistence
-
-## Status
-Accepted
-
-## Context
-We need a database. Options: PostgreSQL, MongoDB, MySQL
-
-## Decision
-PostgreSQL for:
-- ACID compliance
-- Team familiarity
-- JSON support for flexibility
-
-## Consequences
-- Need PostgreSQL expertise
-- Schema migrations required
-- Excellent query capabilities
-```
-
----
-
-## When to review architecture
-
-Investigate the following when they affect a real change. For a small utility, the existing file or module can be a sufficient boundary.
-
-- **Circular dependencies** between modules
-- **Domain depending on infrastructure**
-- **Framework code in business logic**
-- **No clear boundaries** between features
-- **Shared mutable state** across modules
-- **"Util" or "Common" packages** that grow forever
-- **Database schema driving domain model**
+- Trace the same feature term after the edit. Compare the places a maintainer must visit, state they must remember and callers affected by a rule change.
+- Check imports, cycles, registrations, public exports, resource paths, object cleanup and failure propagation as applicable. Confirm other consumers still behave correctly.
+- When a new integration is uncertain, exercise a thin end-to-end path in a safe test environment. Use [testing guidance](testing.md) to choose the evidence. A stubbed example proves only the path it exercises.
+- Record a lasting architecture decision when the project expects it or the tradeoff is significant. State the constraint, alternatives, choice, cost and evidence. Keep routine decisions in the change summary.

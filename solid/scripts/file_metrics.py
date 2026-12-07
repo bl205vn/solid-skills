@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Neutral multi-language file size and complexity metrics helper for the solid skill.
-
-Metric values never cause a failing exit. Reports Code, Total, Blank and MaxIndent
-so the agent or developer can judge SRP/cohesion instead of enforcing rigid line limits.
-"""
+"""Report source size, indentation and optional review signals. Size never fails a run."""
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import math
 import os
@@ -56,7 +53,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--git-changed",
         action="store_true",
-        help="Inspect modified/untracked files from 'git status --porcelain'.",
+        help="Inspect working copies of staged, unstaged and untracked files in this repo.",
     )
     parser.add_argument(
         "--top",
@@ -72,12 +69,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--exclude",
         default="",
-        help="Comma-separated extra directory names or relative subpaths to exclude.",
+        help="Extra file/directory names or root-relative paths to exclude, comma-separated.",
     )
     parser.add_argument(
         "--include-all",
         action="store_true",
         help="Scan all non-binary files regardless of extension.",
+    )
+    parser.add_argument(
+        "--review",
+        action="store_true",
+        help="Flag file sizes (400/800 lines) and list Python function spans (60/120 lines).",
     )
     parser.add_argument(
         "--json",
@@ -162,25 +164,25 @@ def collect_target_files(
     allowed_exts: set[str] | None,
     exclude_names: set[str],
     exclude_subpaths: set[str],
+    notes: list[str],
 ) -> list[Path]:
     collected: list[Path] = []
-    seen: set[Path] = set()
 
     for raw in targets:
         target = Path(raw)
         if not target.exists():
+            notes.append(f"Missing or inaccessible: {raw}")
             continue
         if target.is_file():
-            resolved = target.resolve()
-            if resolved not in seen and is_supported_extension(target, allowed_exts):
-                seen.add(resolved)
+            if is_supported_extension(target, allowed_exts):
                 collected.append(target)
+            else:
+                notes.append(f"Extension filtered: {raw}")
             continue
 
-        root_resolved = target.resolve()
-        for dirpath, dirnames, filenames in os.walk(target):
+        for dirpath, dirnames, filenames in os.walk(target, onerror=lambda e: notes.append(str(e))):
             current = Path(dirpath)
-            rel_dir = current.resolve().relative_to(root_resolved).as_posix()
+            rel_dir = current.relative_to(target).as_posix()
             # Prune excluded subdirectories beneath the explicit scan root.
             kept_dirs: list[str] = []
             for dname in dirnames:
@@ -193,9 +195,8 @@ def collect_target_files(
                 fpath = current / fname
                 if not is_supported_extension(fpath, allowed_exts):
                     continue
-                resolved = fpath.resolve()
-                if resolved not in seen:
-                    seen.add(resolved)
+                rel = fpath.relative_to(target).as_posix()
+                if not is_excluded_relpath(rel, exclude_names, exclude_subpaths):
                     collected.append(fpath)
     return collected
 
@@ -204,13 +205,31 @@ def is_supported_extension(path: Path, allowed_exts: set[str] | None) -> bool:
     return allowed_exts is None or path.suffix.lower() in allowed_exts
 
 
-def is_binary_file(path: Path) -> bool:
+def review_level(total: int, warning: int, strict: int) -> str:
+    if total >= strict:
+        return "strict"
+    return "warning" if total >= warning else "normal"
+
+
+def function_spans(path: Path, source: bytes) -> tuple[list[dict] | None, str | None]:
+    if path.suffix.lower() != ".py":
+        return None, "Only .py function spans are supported."
     try:
-        with path.open("rb") as handle:
-            chunk = handle.read(4096)
-        return b"\x00" in chunk
-    except OSError:
-        return True
+        tree = ast.parse(source, filename=str(path))
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        return None, f"Cannot parse Python: {exc}"
+
+    functions = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            total = node.end_lineno - node.lineno + 1
+            functions.append({
+                "name": node.name,
+                "line": node.lineno,
+                "total": total,
+                "review": review_level(total, 60, 120),
+            })
+    return sorted(functions, key=lambda f: f["line"]), None
 
 
 def compute_indent_level(line: str, ext: str) -> int:
@@ -227,71 +246,60 @@ def compute_indent_level(line: str, ext: str) -> int:
     return tabs + (math.ceil(leading_spaces / width) if leading_spaces else 0)
 
 
-def analyze_file(path: Path) -> dict[str, object] | None:
-    if is_binary_file(path):
-        return None
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-
-    lines = text.splitlines()
-    ext = path.suffix.lower()
-    use_hash = ext in HASH_COMMENT_EXTENSIONS
-    use_dash = ext in DASH_COMMENT_EXTENSIONS
-    use_c_style = not use_hash and not use_dash
-
-    total = len(lines)
-    blank = 0
-    code = 0
-    max_indent = 0
+def estimated_code_lines(lines: list[str], ext: str):
+    """Skip blanks and common full-line comments without parsing string literals."""
     in_block_comment = False
-
     for line in lines:
         stripped = line.strip()
         if not stripped:
-            blank += 1
             continue
-
-        if use_hash:
+        if ext in HASH_COMMENT_EXTENSIONS:
             if stripped.startswith("#"):
                 continue
-        elif use_dash:
+        elif ext in DASH_COMMENT_EXTENSIONS:
             if stripped.startswith("--"):
                 continue
-        elif use_c_style:
-            if in_block_comment:
-                end_idx = stripped.find("*/")
-                if end_idx == -1:
+        else:
+            if in_block_comment or stripped.startswith("/*"):
+                end = stripped.find("*/", 0 if in_block_comment else 2)
+                in_block_comment = end == -1
+                if in_block_comment:
                     continue
-                in_block_comment = False
-                remainder = stripped[end_idx + 2:].strip()
-                if not remainder or remainder.startswith("//"):
-                    continue
-            else:
-                if stripped.startswith("//"):
-                    continue
-                if stripped.startswith("/*"):
-                    end_idx = stripped.find("*/", 2)
-                    if end_idx == -1:
-                        in_block_comment = True
-                        continue
-                    remainder = stripped[end_idx + 2:].strip()
-                    if not remainder or remainder.startswith("//"):
-                        continue
+                stripped = stripped[end + 2:].strip()
+            if not stripped or stripped.startswith("//"):
+                continue
+        yield line
 
+
+def analyze_file(path: Path, review: bool = False) -> dict:
+    with path.open("rb") as handle:
+        start = handle.read(4096)
+        if b"\x00" in start:
+            raise ValueError("NUL in first 4096 bytes")
+        source = start + handle.read()
+
+    text = source.decode("utf-8-sig", errors="replace")
+    # Count physical CR, CRLF and LF lines, including a final unterminated line.
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    ext = path.suffix.lower()
+    code = max_indent = 0
+    for line in estimated_code_lines(lines, ext):
         code += 1
-        indent_level = compute_indent_level(line, ext)
-        if indent_level > max_indent:
-            max_indent = indent_level
+        max_indent = max(max_indent, compute_indent_level(line, ext))
 
-    return {
+    row = {
         "file": path.as_posix(),
         "code": code,
-        "total": total,
-        "blank": blank,
+        "total": len(lines),
+        "blank": sum(not line.strip() for line in lines),
         "max_indent": max_indent,
     }
+    if review:
+        row["file_review"] = review_level(len(lines), 400, 800)
+        row["functions"], row["function_note"] = function_spans(path, source)
+    return row
 
 
 def render_table(rows: list[dict[str, object]], shown: list[dict[str, object]], note: str | None) -> None:
@@ -308,6 +316,12 @@ def render_table(rows: list[dict[str, object]], shown: list[dict[str, object]], 
             f"{row['code']:>6}  {row['total']:>6}  {row['blank']:>6}  "
             f"{row['max_indent']:>9}  {row['file']}"
         )
+        if "file_review" in row:
+            print(f"  File review: {row['file_review']}")
+            if row["function_note"]:
+                print(f"  {row['function_note']}")
+            for func in row["functions"] or []:
+                print(f"  L{func['line']} {func['name']}  {func['total']} lines  {func['review']}")
 
     total_code = sum(int(r["code"]) for r in rows)
     total_lines = sum(int(r["total"]) for r in rows)
@@ -326,27 +340,30 @@ def main(argv: list[str] | None = None) -> int:
     allowed_exts = build_extension_filter(args.ext, args.include_all)
     exclude_names, exclude_subpaths = build_exclude_sets(args.exclude)
 
-    note: str | None = None
+    notes: list[str] = []
     candidate_files: list[Path] = []
     if args.git_changed:
         git_files, git_note = discover_git_changed(exclude_names, exclude_subpaths)
-        note = git_note
+        if git_note:
+            notes.append(git_note)
         candidate_files.extend(f for f in git_files if is_supported_extension(f, allowed_exts))
 
-    if args.paths:
-        candidate_files.extend(collect_target_files(args.paths, allowed_exts, exclude_names, exclude_subpaths))
-    elif not args.git_changed:
-        candidate_files.extend(collect_target_files(["."], allowed_exts, exclude_names, exclude_subpaths))
+    if args.paths or not args.git_changed:
+        candidate_files.extend(collect_target_files(
+            args.paths or ["."], allowed_exts, exclude_names, exclude_subpaths, notes
+        ))
 
-    deduped: list[Path] = []
+    rows = []
     seen: set[Path] = set()
-    for p in candidate_files:
-        rp = p.resolve()
-        if rp not in seen:
-            seen.add(rp)
-            deduped.append(p)
-
-    rows = [m for p in deduped if (m := analyze_file(p)) is not None]
+    for path in candidate_files:
+        try:
+            resolved = path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                rows.append(analyze_file(path, args.review))
+        except (OSError, ValueError) as exc:
+            notes.append(f"Skipped {path}: {exc}")
+    note = "\n".join(notes) or None
     rows.sort(key=lambda r: (int(r["code"]), int(r["total"]), str(r["file"])), reverse=True)
     shown = rows if args.top <= 0 else rows[: args.top]
 

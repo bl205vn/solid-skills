@@ -1,6 +1,14 @@
 # Testing Strategy
 
+## Choose evidence by risk
+
+Identify the observable promise and a failure that the check must catch. For a small fix, run the existing focused assertion or a reproducible example. For a refactor, compare the same inputs, outputs, errors and effects before and after. Verify state isolation, ordering or cleanup when affected. Run required project checks.
+
+Read the actual result after the last edit. Check selected tests, skips, failures and exit status. A passing mock cannot verify the real integration. A build cannot verify rendered output. Compare baseline failures separately. If a change broke behavior, fix it and rerun the affected checks. See the [completion gate](../SKILL.md#completion-gate).
+
 ## The Testing Pyramid
+
+Use the pyramid as a cost model. Choose the cheapest level that could expose the defect. Add integration or end-to-end evidence when the promise crosses that boundary. There is no required ratio.
 
 ```
        /\
@@ -21,12 +29,11 @@
 
 ### Unit Tests
 
-Test ONE class or function in isolation.
+Exercise one coherent behavior. Use real collaborators when they are simple and deterministic.
 
 **Characteristics:**
 - Fast (milliseconds)
-- No external dependencies (mocked)
-- Most of your tests should be unit tests
+- Isolate expensive or nondeterministic dependencies when needed
 
 ```typescript
 describe('Order', () => {
@@ -47,7 +54,7 @@ Test multiple components together.
 **Characteristics:**
 - Slower (may use real DB)
 - Test boundaries between components
-- Fewer than unit tests
+- Verify the boundary that matters to the change
 
 ```typescript
 describe('OrderService Integration', () => {
@@ -203,8 +210,7 @@ expect(emailSpy.sentEmails).toContain('user@example.com');
 Verifies expected interactions.
 
 ```typescript
-const mockRepo = jest.fn<UserRepo>();
-mockRepo.save.mockResolvedValue(undefined);
+const mockRepo = { save: jest.fn().mockResolvedValue(undefined) };
 
 // After test
 expect(mockRepo.save).toHaveBeenCalledWith(expectedUser);
@@ -232,7 +238,7 @@ class InMemoryUserRepo implements UserRepo {
 
 ## Testing Strategies by Layer
 
-### Domain Layer (Most Tests)
+### Domain Layer
 
 - Unit tests with no mocks
 - Test business rules, value objects, entities
@@ -256,7 +262,7 @@ describe('Money', () => {
 
 ### Application Layer
 
-- Integration tests with mocked infrastructure
+- Check orchestration with controlled dependencies. Test real wiring separately when needed.
 - Test use case orchestration
 
 ```typescript
@@ -344,7 +350,7 @@ testUserRepoContract(() => new PostgresUserRepo(testDb));
 
 ## Test Builders
 
-Create test objects easily.
+Use a builder only if repeated setup obscures the behavior and its defaults remain valid.
 
 ```typescript
 class OrderBuilder {
@@ -393,4 +399,4 @@ const order = new OrderBuilder()
 | Shared state | Flaky tests | Isolate each test |
 | No assertions | False confidence | Always assert something meaningful |
 | Testing trivial code | Wasted effort | Focus on logic and edge cases |
-| Slow tests | Reduced feedback | Optimize, use unit tests |
+| Slow tests | Reduced feedback | Focus development runs without dropping required coverage |

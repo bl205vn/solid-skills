@@ -9,7 +9,7 @@ The key insight: **Objects are defined by their responsibilities, not their data
 Start with:
 1. **Nouns** in requirements → candidate objects
 2. **Verbs** → candidate methods/behaviors
-3. **Domain concepts** → value objects
+3. **Domain constraints** → possible value objects when they protect a rule
 
 ### Finding Responsibilities
 
@@ -43,7 +43,7 @@ Use a pattern when it addresses a concrete problem you found. A cohesive class c
 
 ## Tell, Don't Ask
 
-**Command objects to do work. Don't interrogate them and do the work yourself.**
+Give the operation to the owner of the invariant. Reading a record for presentation is often appropriate.
 
 ```typescript
 // BAD: Asking, then doing
@@ -59,7 +59,9 @@ if (result.isSuccess()) {
 }
 ```
 
-The object that has the data should have the behavior.
+## State ownership and lifetime
+
+Trace creation, reads, writes, invalidation and disposal. A static collection inside a singleton remains process-wide. If filters belong to one document, store them with that document and test two open documents plus close and reopen. For genuinely shared caches, specify keys, concurrency, invalidation and cleanup. Keep immutable constants distinct from shared mutable state.
 
 ---
 
@@ -76,7 +78,7 @@ class BankAccount {
 
   // INVARIANT: balance is never negative
 
-  // PRECONDITION: amount > 0
+  // Non-positive amounts return an error without changing the balance.
   // POSTCONDITION: balance decreased by amount OR error returned
   withdraw(amount: Money): WithdrawResult {
     if (amount.isNegativeOrZero()) {
@@ -136,13 +138,7 @@ new User(new NoDiscount());
 
 ## The Law of Demeter (Principle of Least Knowledge)
 
-**Only talk to your immediate friends.**
-
-A method should only call:
-1. Methods on `this`
-2. Methods on parameters
-3. Methods on objects it creates
-4. Methods on its direct components
+Check whether callers depend on an internal representation that changes independently. A stable data path or fluent chain can be clear. Avoid a chain of forwarding methods just to hide dots.
 
 ```typescript
 // BAD: Reaching through objects
@@ -152,7 +148,7 @@ order.getCustomer().getAddress().getCity();
 order.getShippingCity();
 ```
 
-This reduces coupling - changes to `Address` don't ripple through all callers.
+This helps when the order owns the shipping address selection. If it merely forwards every customer field, the extra methods add another place to search.
 
 ---
 
@@ -200,7 +196,7 @@ class Order {
 A local conditional is often enough. Consider polymorphism when real variants change independently and the same dispatch spreads across callers.
 
 ```typescript
-// BAD: Type checking
+// Direct version for local variants
 function calculateShipping(method: string, value: number): number {
   if (method === 'standard') return value < 50 ? 5 : 0;
   if (method === 'express') return 15;
@@ -225,7 +221,7 @@ class ExpressShipping implements ShippingMethod {
   }
 }
 
-// Usage - no conditionals
+// Selection still happens at the boundary. Preserve overnight and unknown cases there.
 function calculateShipping(method: ShippingMethod, value: number): number {
   return method.calculateCost(value);
 }
@@ -306,25 +302,21 @@ class Order {
   // All access through the root
   addItem(product: Product, quantity: number): void {
     const item = new OrderItem(product, quantity);
+    if (this.calculateTotalWith(item).exceeds(MAX_ORDER_VALUE)) {
+      throw new OrderTotalExceeded();
+    }
     this.items.push(item);
-    this.validateTotal();
   }
 
   removeItem(itemId: ItemId): void {
     this.items = this.items.filter(i => !i.id.equals(itemId));
   }
 
-  // Root enforces invariants
-  private validateTotal(): void {
-    if (this.calculateTotal().exceeds(MAX_ORDER_VALUE)) {
-      throw new OrderTotalExceeded();
-    }
-  }
 }
 
 // BAD: Accessing items directly
 order.items.push(new OrderItem(...)); // Bypasses validation!
 
-// GOOD: Through the root
-order.addItem(product, 2); // Validation happens
+// Through the root. A rejected addition leaves the order unchanged.
+order.addItem(product, 2);
 ```

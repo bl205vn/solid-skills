@@ -1,66 +1,66 @@
 ---
 name: solid
-description: Use when writing, debugging, refactoring, or reviewing code. Choose a readable implementation, preserve behavior, and apply SOLID to concrete design decisions.
+description: Use when writing, debugging, refactoring or reviewing source code. Preserve behavior and make features easy for a new maintainer to find, trace and change. Check size, design tradeoffs and verification evidence on edits.
 ---
 
 # Solid
 
-## Priorities
+A programmer who knows the language should be able to find a feature by name, follow its decisions and change it safely without AI. Prefer correct behavior within scope, then a clear path for that reader, then the simplest design that preserves relevant contracts. Brevity, file count, patterns and scores cannot establish quality.
 
-1. Deliver correct behavior within the requested scope. A review or question calls for findings; an implementation request calls for a verified change.
-2. Write code a person can follow and edit without AI. Keep inputs, decisions, effects, and error paths visible.
-3. Choose the simplest implementation that meets the current requirement. Reuse existing capabilities and conventions. Leave hypothetical features for a real use case.
-4. Preserve applicable SOLID contracts. An interface, class, or pattern earns its place through a concrete benefit.
-5. Treat size and indentation as review signals. Respect explicit project gates. Preserve readable formatting, useful comments, and meaningful tests.
+For a question or review, inspect the relevant evidence and report findings by impact and location. Do not edit. For implementation, the checks below are **required for every source change**, including tests and one-line fixes. Scale the work to the risk. A small fix can take two targeted measurements, a direct check and a short reread. No formal plan, extra framework or repository-wide audit is implied.
 
-## Work through the change
+## Before editing
 
-**Understand.** Read the affected entry point and callers. Identify the observable outcome, behavior to preserve, and a check that would catch a wrong result.
+- Identify the requested outcome, behavior to preserve and a check that would expose a wrong result. Inspect project rules, existing edits, entry point, callers and tests. Resolve assumptions from evidence. Ask only about material unresolved choices.
+- Follow a feature term from a directory, file or symbol through input, decisions, state, dependencies, effects and failures. Find who owns the rule and how other consumers use it. For a bug, reproduce it when feasible and trace the first incorrect value before adding a special case.
+- Measure the actual working files and touched functions **before** changing them. Note existing hot spots, competing responsibilities and hidden dependencies. For refactors, capture representative behavior first.
 
-**Choose.** Start with the direct approach. Before introducing an abstraction, identify the problem it solves: protecting a unit, keeping two IDs distinct, isolating an external dependency, or handling actual variation. Explain a significant design tradeoff briefly. Similar-looking code warrants sharing when the copies express the same rule and should change together.
+## During implementation
 
-**Implement.** Use descriptive names and the project's language idioms. Expand abbreviations when their meaning is unclear to the reader. Split a dense expression into steps when its conditions or effects are hard to follow. Prefer a guard clause when it makes the main path clearer. For a small utility script, a few direct statements from input to output can be the whole design. Extract a helper when its name makes the caller easier to understand.
+- Make the most direct sufficient change at the owner. Preserve local conventions, public contracts, validation, error behavior, effect order and unrelated user work. Keep a shared rule accessible to its real consumers. Avoid building future options or taking on unrelated cleanup.
+- Use searchable feature names in paths and symbols, descriptive variables and explicit intermediate steps. Keep related decisions together. Prefer a guard when it clarifies the main path. Comments should explain constraints or intent.
+- Every new abstraction or dependency MUST solve a present problem. Identify what becomes easier or safer than a direct call. Reject needless one-to-one interfaces, forwarding helpers, factories, services, facades, managers and coordinators. For mutable state, identify owner, writers, lifetime, reset and cleanup. For events, make registration, ordering and failure propagation traceable.
+- Apply SOLID where it matters. Group work by reason to change, extend for demonstrated variation, preserve substitution guarantees, shape interfaces around clients and keep policy independent of infrastructure. A function can express a boundary. Explain concrete conflicts with scope or project rules.
 
-For example, a fee rule can be written as `verified ? (premium ? 0 : total > 100 ? 5 : 10) : 15`. The same decisions are easier to change individually here:
+## Measure and decide
 
-```javascript
-function shippingFee(verified, premium, total) {
-  if (!verified) return 15;
-  if (premium) return 0;
-  return total > 100 ? 5 : 10;
-}
-```
-
-**Verify.** For a bug, reproduce the failure when practical and exercise the same case after the fix. For a refactor, check the behavior callers rely on. Use project-required tests and focused checks for boundaries and failures. Report what actually ran and any important untested path.
-
-## Apply SOLID where relevant
-
-- **SRP:** Keep operations together when they change for the same reason.
-- **OCP:** Use an extension point for demonstrated variation. A targeted bug fix can change existing code.
-- **LSP:** A replacement must accept the promised inputs and preserve observable results, failures, and state guarantees.
-- **ISP:** Give each client the capabilities it needs.
-- **DIP:** Keep business policy independent of infrastructure details. A function, callback, or module can express the boundary.
-
-## Optional file metrics
-
-When a file looks unusually long, grows substantially during a change, or is being considered for a split, consider running the script on that file if the measurement would help. Base any split on which responsibilities belong together.
-
-For a file-length question, report `Total` (including comments and blanks). With Python and a shell, run the bundled [file_metrics.py](scripts/file_metrics.py) from the **project** directory. Replace the quoted script path below with its actual location in the skill:
+Run the bundled [file_metrics.py](scripts/file_metrics.py) from the project directory with the real skill and source paths. Repeat on the final working files. Save the first results for comparison. Add files to the baseline before touching them. Record additions and deletions as such and pair renames.
 
 ```text
-python "<skill_dir>/scripts/file_metrics.py" . --top 0
-python "<skill_dir>/scripts/file_metrics.py" --git-changed --json
+python "<skill_dir>/scripts/file_metrics.py" "path/to/source.py" --review --top 0
 ```
 
-The default display shows up to 30 matching files ranked by estimated code lines. Use `--top 0` for all matches. `MaxIndent` measures leading whitespace. Check the scanned file count and any Git note. If Python, shell access, or the script itself is unavailable, review the supplied source directly. Give an exact line count only when you can count the complete file.
+Check every expected path, count and diagnostic. Compare physical `Total` and changed function spans using the **higher** level reached on either side, even for inherited or shrinking code. Apply each level to the affected unit.
 
-## References
+| Level | File / function, inclusive | Required decision |
+| --- | --- | --- |
+| Warning | 400 / 60 lines | Inspect growth, cohesion and any new branch, state or dependency. Decide whether keeping or extracting makes the next edit clearer. |
+| Strict Review | 800 / 120 lines | Also trace callers and the whole responsibility across files. Compare keeping it with a concrete alternative. Explain the chosen boundary, cost, risk and relevant check in the result, even when size stays flat. |
 
-Read the relevant reference when a decision needs more detail. Routine edits can use the guidance above on its own.
+These are review triggers. A cohesive table or linear flow may stay intact. Project hard limits still apply. NEVER compress expressions, strip useful comments, split by quota, hide a partial class across files, bundle globals or move logic behind events to improve a score. Assess the combined flow.
 
-| Decision | Reference |
-| --- | --- |
-| Naming and flow, or a suspected design problem | [Clean code](references/clean-code.md), [Code smells](references/code-smells.md) |
-| Contracts, responsibilities, and dependencies | [SOLID](references/solid-principles.md), [Object design](references/object-design.md) |
-| Duplication, module boundaries, or an actual pattern choice | [Complexity](references/complexity.md), [Architecture](references/architecture.md), [Patterns](references/design-patterns.md) |
-| Choosing checks or working test-first | [Testing](references/testing.md), [TDD](references/tdd.md) |
+The script measures Python function spans only for parseable `.py` files. For other languages, missing results or tool failure, state the limitation and use a reliable local tool or count complete files and affected functions directly. Report unavailable evidence explicitly. `MaxIndent` measures whitespace only. See [measurement details](references/metrics.md) for Git, JSON, filters and fallback.
+
+## After implementation
+
+1. Compare measurements and reread the diff **and affected module**. Search by the feature term again. Trace a normal and relevant failure path to the place a newcomer would edit. Check whether repeated patches, scattered dependencies or extra hops made the whole feature harder to change. Remove complexity introduced without benefit.
+2. Run project-required checks and focused checks against the final code. Exercise the original failure, relevant boundaries and preserved behavior. Inspect output, exit status and actual coverage of the requirement. Fix issues you introduced and repeat affected checks and measurements.
+3. Distinguish pre-existing issues using evidence. Report out-of-scope debt or unsafe changes with impact and a narrow remedy. Never weaken tests or thresholds to obtain a pass.
+
+## Completion gate
+
+Report the change, concise before/after evidence, checks actually run and material gaps. Use these outcomes per finding. The weakest unresolved required check governs the overall claim.
+
+- **Passed** — required reviews and checks support the requested behavior and scope.
+- **Justified exception** — a reviewed design tradeoff remains. Name the unit, responsibility, flow, alternative, cost and evidence. This cannot waive a broken contract, mandatory project check or missing evidence.
+- **Failed** — evidence shows a regression, unmet requirement or gate violation.
+- **Blocked / Unverified** — a required check lacks adequate evidence even after fallback. State why and what remains to verify.
+
+MUST NOT claim completion or compliance with a required check missing or failed. A successful command alone proves neither behavior nor maintainability.
+
+## Read only for the decision at hand
+
+- [Clean code](references/clean-code.md) and [code smells](references/code-smells.md) for naming, control flow and suspicious extractions.
+- [SOLID](references/solid-principles.md) and [object design](references/object-design.md) for contracts, state and lifetimes.
+- [Complexity](references/complexity.md), [architecture](references/architecture.md) and [patterns](references/design-patterns.md) for shared rules, module boundaries and indirection.
+- [Testing](references/testing.md) for evidence and [TDD](references/tdd.md) when working test-first.

@@ -5,7 +5,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "file_metrics.py"
@@ -23,15 +22,15 @@ class MetricsCLI(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
-    def scan(self, *args, cwd=None):
+    def scan(self, *args, cwd=None, env=None):
         output = subprocess.check_output(
             [sys.executable, "-B", str(SCRIPT), "--json", *args],
-            cwd=cwd or self.root, encoding="utf-8",
+            cwd=cwd or self.root, env=env, encoding="utf-8",
         )
         return json.loads(output)
 
     def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(["git", *args], cwd=self.root, check=True, stdout=subprocess.DEVNULL)
 
     def test_counts_and_filters(self):
         self.write("demo.py", "# comment\nif ready:\n    send()\n\n")
@@ -60,6 +59,64 @@ class MetricsCLI(unittest.TestCase):
         self.write("nested.js", "if (a) { if (b) { if (c) { go(); } } }")
         self.assertEqual(self.scan(".")["files"][0]["max_indent"], 0)
 
+    def test_file_review_uses_total_including_blanks_and_comments(self):
+        levels = {399: "normal", 400: "warning", 799: "warning", 800: "strict"}
+        for size in levels:
+            self.write(f"{size}.py", "# header\n" + "\n" * (size - 2) + "pass")
+        rows = self.scan("--review", "--top", "0")["files"]
+        self.assertEqual({r["total"]: r["file_review"] for r in rows}, levels)
+        for row in rows:
+            self.assertEqual(row["code"], 1)
+            self.assertEqual(row["functions"], [])
+            self.assertIsNone(row["function_note"])
+
+    def test_function_review_boundaries_and_text_output(self):
+        levels = {59: "normal", 60: "warning", 119: "warning", 120: "strict"}
+        source = ""
+        expected = []
+        for size, level in levels.items():
+            name = f"process_{size}"
+            expected.append(dict(name=name, line=source.count("\n") + 1, total=size, review=level))
+            source += f"def {name}():\n" + "    pass\n" * (size - 1) + "\n"
+        self.write("sample.py", source)
+        self.assertEqual(self.scan("--review")["files"][0]["functions"], expected)
+        table = subprocess.check_output([sys.executable, "-B", str(SCRIPT), "--review"],
+                                        cwd=self.root, encoding="utf-8")
+        self.assertIn("process_120", table)
+        self.assertIn("strict", table.lower())
+        self.assertIn("warning", table.lower())
+
+    def test_decorated_async_method_and_nested_function(self):
+        source = ("class Client:\r\n    @staticmethod\r\n    async def load():\r\n"
+                  "        def read():\r\n            return 0\r\n\r\n        return read()")
+        (self.root / "client.py").write_bytes(source.encode("utf-8-sig"))
+        row = self.scan("--review")["files"][0]
+        self.assertEqual(row["total"], 7)
+        self.assertEqual(row["functions"], [
+            dict(name="load", line=3, total=5, review="normal"),
+            dict(name="read", line=4, total=2, review="normal"),
+        ])
+
+    def test_unsupported_language_and_invalid_python_keep_file_metrics(self):
+        self.write("broken.py", "def unfinished(\n")
+        self.write("run.js", "function run() {}\n")
+        rows = self.scan("--review")["files"]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(row["total"], 1)
+            self.assertIsNone(row["functions"])
+            self.assertTrue(row["function_note"])
+
+    def test_explicit_skipped_path_is_reported_alongside_valid_file(self):
+        self.write("valid.py", "pass")
+        self.write("filtered.txt", "text")
+        (self.root / "binary.py").write_bytes(b"\x00")
+        for name in ("missing.py", "filtered.txt", "binary.py"):
+            with self.subTest(name=name):
+                report = self.scan("valid.py", name)
+                self.assertEqual([r["file"] for r in report["files"]], ["valid.py"])
+                self.assertIn(name, report["note"] or "")
+
     def test_custom_exclusions_and_table(self):
         self.write("keep/keep.py", "pass\n")
         self.write("skip/item.py", "pass\n")
@@ -76,10 +133,39 @@ class MetricsCLI(unittest.TestCase):
 
     def test_git_unavailable_for_directory(self):
         # Stop Git from discovering a parent checkout when TMPDIR is inside one.
-        with patch.dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent)):
-            report = self.scan("--git-changed")
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent))
+        report = self.scan("--git-changed", env=env)
         self.assertEqual(report["files_scanned"], 0)
         self.assertTrue(report["note"])
+
+    def test_directory_and_git_exclude_the_same_files(self):
+        self.git("init", "-q")
+        self.write("src/generated.py", "pass")
+        self.write("src/omit.py", "pass")
+        self.write("src/keep.py", "pass")
+        for mode in (".", "--git-changed"):
+            with self.subTest(mode=mode):
+                args = ["--exclude", "generated.py,src/omit.py", mode]
+                rows = self.scan(*args)["files"]
+                self.assertEqual([r["file"] for r in rows], ["src/keep.py"])
+                self.assertEqual(self.scan(*args, "src/omit.py")["files_scanned"], 2)
+
+    def test_git_uses_working_copy_and_merges_explicit_paths(self):
+        self.git("init", "-q")
+        self.write(".gitignore", "ignored.py\n")
+        self.write("ignored.py", "pass")
+        self.write("staged.py", "a = 1\n")
+        self.write("both.py", "b = 1\n")
+        self.git("add", "staged.py", "both.py")
+        self.write("both.py", "b = 2\nc = 3\n")
+        self.write("skip/test.py", "pass")
+        self.write("other.js", "run()")
+        args = ["--git-changed", "--exclude", "skip", "--ext", "py", "--top", "0"]
+        report = self.scan(*args, "both.py")
+        self.assertEqual(report["files_scanned"], 2)
+        self.assertEqual({r["file"]: r["total"] for r in report["files"]},
+                         {"both.py": 2, "staged.py": 1})
+        self.assertEqual(self.scan(*args, "ignored.py")["files_scanned"], 3)
 
     def test_git_changed_paths(self):
         self.git("init", "-q")

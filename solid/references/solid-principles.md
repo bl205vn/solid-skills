@@ -2,7 +2,7 @@
 
 ## Overview
 
-SOLID helps structure software to be flexible, maintainable, and testable. These principles reduce coupling and increase cohesion.
+SOLID helps structure software to be flexible, maintainable, and testable. Apply a principle to a concrete design decision. The class examples illustrate possible boundaries. Prefer a direct function or module when it protects the same contract more clearly.
 
 ## S - Single Responsibility Principle (SRP)
 
@@ -41,7 +41,7 @@ class InvoiceGenerator {
 
 ### Detection Questions
 - Does this class have multiple reasons to change?
-- Can I describe it without using "and"?
+- Would separating the operations clarify the rule or scatter one cohesive workflow?
 - Would different stakeholders request changes to different parts?
 
 ---
@@ -57,12 +57,12 @@ Having to modify existing, tested code every time requirements change. Risk of b
 Keep a local conditional for simple cases. The following extension design applies when shipping policies vary independently and edits repeatedly affect stable callers. Bug fixes can change existing logic.
 
 ```typescript
-// BAD: Must modify to add new shipping
+// A local conditional is sufficient while the variants stay local
 class ShippingCalculator {
   calculate(type: string, value: number): number {
     if (type === 'standard') return value < 50 ? 5 : 0;
     if (type === 'express') return 15;
-    // Must add more ifs for new types!
+    throw new Error('Unknown shipping method');
   }
 }
 
@@ -92,7 +92,7 @@ class SameDayShipping implements ShippingMethod {
 ```
 
 ### Architectural Insight
-OCP at architecture level means: **design your codebase so new features are added by adding code, not changing existing code.**
+Use an existing extension point when it fits. Keep selection and handling of unknown methods explicit. Modify existing code for fixes or when the boundary itself needs to change.
 
 ---
 
@@ -104,36 +104,9 @@ OCP at architecture level means: **design your codebase so new features are adde
 Subclasses that break expectations, requiring type-checking and special cases.
 
 ### How to Apply
-Subclasses must honor the contract of the parent. If the parent returns positive numbers, subclasses cannot return negatives.
+Check observable promises across subclasses, implementations and implicit protocols. A replacement must accept promised inputs, preserve results, invariants and allowed state transitions, and honor failure semantics.
 
-```typescript
-// BAD: Violates parent's contract
-class DiscountPolicy {
-  getDiscount(value: number): number {
-    return 0; // Non-negative expected
-  }
-}
-
-class WeirdDiscount extends DiscountPolicy {
-  getDiscount(value: number): number {
-    return -5; // Increases cost! Breaks expectations
-  }
-}
-
-// GOOD: Enforces contract
-class DiscountPolicy {
-  constructor(private discount: number) {
-    if (discount < 0) throw new Error("Discount must be non-negative");
-  }
-
-  getDiscount(): number {
-    return this.discount;
-  }
-}
-```
-
-### Key Insight
-This is why you can swap `InMemoryUserRepo` for `PostgresUserRepo` - they both honor the `UserRepo` interface contract.
+For example, a discount policy promises a nonnegative discount for every eligible order. Returning a negative value raises the final price. Requiring a new membership field also breaks existing callers. Run the same contract checks against each implementation, including eligibility boundaries and invalid inputs. Matching signatures alone cannot prove substitution.
 
 ---
 
@@ -180,7 +153,7 @@ class BasicPrinter implements LabelPrinter {
 ```
 
 ### Detection
-If you see `throw new Error("Not implemented")` or empty method bodies, the interface is too fat.
+An unsupported operation can signal a client mismatch. Check the promised behavior and actual clients before changing a contract.
 
 ---
 
@@ -223,33 +196,9 @@ new OrderService(new SESEmailService());
 new OrderService(new MockEmailService()); // For tests!
 ```
 
-### The Dependency Rule
-Source code dependencies should point **inward** toward high-level policies (domain logic), never toward low-level details (infrastructure).
+### Check ownership
 
-```
-Infrastructure → Application → Domain
-      ↑              ↑            ↑
-    (outer)       (middle)     (inner)
-
-Dependencies flow: outer → inner
-Never: inner → outer
-```
-
----
-
-## Applying SOLID at Architecture Level
-
-These principles scale beyond classes:
-
-| Principle | Architecture Application |
-|-----------|--------------------------|
-| SRP | Each bounded context has one responsibility |
-| OCP | New features = new modules, not edits to existing |
-| LSP | Microservices with same contract are substitutable |
-| ISP | Thin interfaces between services |
-| DIP | High-level business logic doesn't know about databases/frameworks |
-
----
+Read imports and data shapes. A vendor-specific payload leaking into pricing policy keeps the policy coupled even behind an interface. Construction code can wire concrete providers. Test the contract at the boundary.
 
 ## Quick Reference
 
