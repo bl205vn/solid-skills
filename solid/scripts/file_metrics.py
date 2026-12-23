@@ -4,33 +4,26 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import math
 import os
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
-DEFAULT_EXTENSIONS = {
-    ".cs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
-    ".py", ".go", ".rs", ".java", ".kt", ".cpp", ".cc", ".c", ".h", ".hpp",
-    ".php", ".rb", ".swift", ".dart", ".lua", ".gd", ".sh", ".ps1", ".sql",
-    ".vue", ".svelte",
-}
+# Avoid creating __pycache__ inside the skill directory when run directly.
+sys.dont_write_bytecode = True
+
+from function_spans import measure_functions
+from source_languages import DEFAULT_EXTENSIONS, FALLBACK_SPEC, file_type_keys, language_for
+from source_masking import mask_source
 
 DEFAULT_EXCLUDES = {
     ".git", "bin", "obj", "node_modules", ".venv", "venv", "__pycache__",
     "dist", "build", "out", "target", ".vs", ".idea", ".vscode", ".tools",
-    ".next", ".nuxt", "coverage", "vendor", "packages",
+    ".next", ".nuxt", "coverage", "vendor",
 }
-
-TWO_SPACE_EXTENSIONS = {
-    ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".rb", ".dart", ".lua", ".vue", ".svelte",
-}
-
-HASH_COMMENT_EXTENSIONS = {".py", ".sh", ".ps1", ".rb", ".gd"}
-DASH_COMMENT_EXTENSIONS = {".lua", ".sql"}
 
 
 def configure_utf8_stdio() -> None:
@@ -79,7 +72,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--review",
         action="store_true",
-        help="Flag file sizes (400/800 lines) and list Python function spans (60/120 lines).",
+        help="Flag file sizes (400/800 lines) and list function spans (60/120 lines).",
     )
     parser.add_argument(
         "--json",
@@ -127,7 +120,9 @@ def is_excluded_relpath(rel_posix: str, exclude_names: set[str], exclude_subpath
     return any(lowered == sub or lowered.startswith(f"{sub}/") for sub in exclude_subpaths)
 
 
-def discover_git_changed(exclude_names: set[str], exclude_subpaths: set[str]) -> tuple[list[Path], str | None]:
+def discover_git_changed(
+    exclude_names: set[str], exclude_subpaths: set[str], skipped: list[Path]
+) -> tuple[list[Path], str | None]:
     try:
         root_output = subprocess.check_output(
             ["git", "rev-parse", "--show-toplevel"], stderr=subprocess.PIPE
@@ -151,11 +146,10 @@ def discover_git_changed(exclude_names: set[str], exclude_subpaths: set[str]) ->
         if b"R" in status or b"C" in status:
             next(records)  # With -z Git puts the destination first, then the old name.
         rel = os.fsdecode(record[3:])
-        if is_excluded_relpath(rel, exclude_names, exclude_subpaths):
-            continue
         candidate = Path(os.path.relpath(root / rel))
         if candidate.is_file():
-            files.append(candidate)
+            excluded = is_excluded_relpath(rel, exclude_names, exclude_subpaths)
+            (skipped if excluded else files).append(candidate)
     return files, None
 
 
@@ -201,8 +195,19 @@ def collect_target_files(
     return collected
 
 
+def skipped_note(skipped: list[Path], allowed_exts: set[str] | None, seen: set[Path]) -> str | None:
+    """Name changed files that exclusions hid, unless they were also passed explicitly."""
+    names = [p.as_posix() for p in skipped
+             if is_supported_extension(p, allowed_exts) and p.resolve() not in seen]
+    if not names:
+        return None
+    more = f" (+{len(names) - 10} more)" if len(names) > 10 else ""
+    return (f"Changed but excluded, NOT measured: {', '.join(names[:10])}{more}. "
+            "Pass a path explicitly to measure it.")
+
+
 def is_supported_extension(path: Path, allowed_exts: set[str] | None) -> bool:
-    return allowed_exts is None or path.suffix.lower() in allowed_exts
+    return allowed_exts is None or any(key in allowed_exts for key in file_type_keys(path))
 
 
 def review_level(total: int, warning: int, strict: int) -> str:
@@ -211,28 +216,7 @@ def review_level(total: int, warning: int, strict: int) -> str:
     return "warning" if total >= warning else "normal"
 
 
-def function_spans(path: Path, source: bytes) -> tuple[list[dict] | None, str | None]:
-    if path.suffix.lower() != ".py":
-        return None, "Only .py function spans are supported."
-    try:
-        tree = ast.parse(source, filename=str(path))
-    except (SyntaxError, ValueError, RecursionError) as exc:
-        return None, f"Cannot parse Python: {exc}"
-
-    functions = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            total = node.end_lineno - node.lineno + 1
-            functions.append({
-                "name": node.name,
-                "line": node.lineno,
-                "total": total,
-                "review": review_level(total, 60, 120),
-            })
-    return sorted(functions, key=lambda f: f["line"]), None
-
-
-def compute_indent_level(line: str, ext: str) -> int:
+def compute_indent_level(line: str, width: int) -> int:
     leading_spaces = 0
     tabs = 0
     for ch in line:
@@ -242,33 +226,7 @@ def compute_indent_level(line: str, ext: str) -> int:
             tabs += 1
         else:
             break
-    width = 2 if ext in TWO_SPACE_EXTENSIONS else 4
     return tabs + (math.ceil(leading_spaces / width) if leading_spaces else 0)
-
-
-def estimated_code_lines(lines: list[str], ext: str):
-    """Skip blanks and common full-line comments without parsing string literals."""
-    in_block_comment = False
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if ext in HASH_COMMENT_EXTENSIONS:
-            if stripped.startswith("#"):
-                continue
-        elif ext in DASH_COMMENT_EXTENSIONS:
-            if stripped.startswith("--"):
-                continue
-        else:
-            if in_block_comment or stripped.startswith("/*"):
-                end = stripped.find("*/", 0 if in_block_comment else 2)
-                in_block_comment = end == -1
-                if in_block_comment:
-                    continue
-                stripped = stripped[end + 2:].strip()
-            if not stripped or stripped.startswith("//"):
-                continue
-        yield line
 
 
 def analyze_file(path: Path, review: bool = False) -> dict:
@@ -278,16 +236,22 @@ def analyze_file(path: Path, review: bool = False) -> dict:
             raise ValueError("NUL in first 4096 bytes")
         source = start + handle.read()
 
-    text = source.decode("utf-8-sig", errors="replace")
     # Count physical CR, CRLF and LF lines, including a final unterminated line.
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    text = unicodedata.normalize(
+        "NFC",
+        source.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n"),
+    )
+    lines = text.split("\n")
     if lines[-1] == "":
         lines.pop()
-    ext = path.suffix.lower()
+    spec = language_for(path)
+    rules = spec or FALLBACK_SPEC
+    without_comments, code_only = mask_source(text, rules.tokens, rules.line_start_comments)
     code = max_indent = 0
-    for line in estimated_code_lines(lines, ext):
-        code += 1
-        max_indent = max(max_indent, compute_indent_level(line, ext))
+    for line, visible in zip(lines, without_comments.split("\n")):
+        if visible.strip():
+            code += 1
+            max_indent = max(max_indent, compute_indent_level(line, rules.indent_width))
 
     row = {
         "file": path.as_posix(),
@@ -298,7 +262,10 @@ def analyze_file(path: Path, review: bool = False) -> dict:
     }
     if review:
         row["file_review"] = review_level(len(lines), 400, 800)
-        row["functions"], row["function_note"] = function_spans(path, source)
+        functions, note, method = measure_functions(path, source, text, code_only, spec)
+        for function in functions or []:
+            function["review"] = review_level(function["total"], 60, 120)
+        row["functions"], row["function_note"], row["function_method"] = functions, note, method
     return row
 
 
@@ -317,7 +284,7 @@ def render_table(rows: list[dict[str, object]], shown: list[dict[str, object]], 
             f"{row['max_indent']:>9}  {row['file']}"
         )
         if "file_review" in row:
-            print(f"  File review: {row['file_review']}")
+            print(f"  File review: {row['file_review']}  Function spans: {row['function_method']}")
             if row["function_note"]:
                 print(f"  {row['function_note']}")
             for func in row["functions"] or []:
@@ -342,8 +309,9 @@ def main(argv: list[str] | None = None) -> int:
 
     notes: list[str] = []
     candidate_files: list[Path] = []
+    skipped: list[Path] = []
     if args.git_changed:
-        git_files, git_note = discover_git_changed(exclude_names, exclude_subpaths)
+        git_files, git_note = discover_git_changed(exclude_names, exclude_subpaths, skipped)
         if git_note:
             notes.append(git_note)
         candidate_files.extend(f for f in git_files if is_supported_extension(f, allowed_exts))
@@ -363,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
                 rows.append(analyze_file(path, args.review))
         except (OSError, ValueError) as exc:
             notes.append(f"Skipped {path}: {exc}")
+    hidden = skipped_note(skipped, allowed_exts, seen)
+    if hidden:
+        notes.append(hidden)
     note = "\n".join(notes) or None
     rows.sort(key=lambda r: (int(r["code"]), int(r["total"]), str(r["file"])), reverse=True)
     shown = rows if args.top <= 0 else rows[: args.top]

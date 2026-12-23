@@ -99,12 +99,13 @@ class MetricsCLI(unittest.TestCase):
 
     def test_unsupported_language_and_invalid_python_keep_file_metrics(self):
         self.write("broken.py", "def unfinished(\n")
-        self.write("run.js", "function run() {}\n")
+        self.write("query.sql", "SELECT 1;\n")
         rows = self.scan("--review")["files"]
         self.assertEqual(len(rows), 2)
         for row in rows:
             self.assertEqual(row["total"], 1)
             self.assertIsNone(row["functions"])
+            self.assertIsNone(row["function_method"])
             self.assertTrue(row["function_note"])
 
     def test_explicit_skipped_path_is_reported_alongside_valid_file(self):
@@ -187,7 +188,7 @@ class MetricsCLI(unittest.TestCase):
         for cwd in (self.root, self.root / "src"):
             with self.subTest(cwd=cwd):
                 report = self.scan("--git-changed", "--top", "0", cwd=cwd)
-                self.assertIsNone(report["note"])
+                self.assertIn("build/skip.py", report["note"] or "")
                 self.assertEqual({(cwd / f["file"]).resolve() for f in report["files"]}, expected)
 
 
