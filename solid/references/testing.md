@@ -1,5 +1,14 @@
 # Testing Strategy
 
+## Contents
+
+- [Choose evidence by risk](#choose-evidence-by-risk) · [The Testing Pyramid](#the-testing-pyramid)
+- [Test Types](#test-types) — Unit, Integration, E2E / Acceptance
+- [Arrange-Act-Assert (AAA)](#arrange-act-assert-aaa) · [Test Naming](#test-naming)
+- [Test Doubles](#test-doubles) — Dummy, Stub, Spy, Mock, Fake
+- [Testing Strategies by Layer](#testing-strategies-by-layer) · [High-Value Integration Tests](#high-value-integration-tests)
+- [Test Builders](#test-builders) · [Common Testing Mistakes](#common-testing-mistakes)
+
 ## Choose evidence by risk
 
 Identify the observable promise and a failure that the check must catch. For a small fix, run the existing focused assertion or a reproducible example. For a refactor, compare the same inputs, outputs, errors and effects before and after. Verify state isolation, ordering or cleanup when affected. Run required project checks.

@@ -1,5 +1,15 @@
 # SOLID Principles
 
+## Contents
+
+- [Overview](#overview)
+- [S - Single Responsibility Principle (SRP)](#s---single-responsibility-principle-srp)
+- [O - Open/Closed Principle (OCP)](#o---openclosed-principle-ocp)
+- [L - Liskov Substitution Principle (LSP)](#l---liskov-substitution-principle-lsp)
+- [I - Interface Segregation Principle (ISP)](#i---interface-segregation-principle-isp)
+- [D - Dependency Inversion Principle (DIP)](#d---dependency-inversion-principle-dip)
+- [Quick Reference](#quick-reference)
+
 ## Overview
 
 SOLID helps structure software to be flexible, maintainable, and testable. Apply a principle to a concrete design decision. The class examples illustrate possible boundaries. Prefer a direct function or module when it protects the same contract more clearly.

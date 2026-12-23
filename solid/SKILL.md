@@ -13,6 +13,7 @@ For a question or review, inspect the relevant evidence and report findings by i
 
 - Identify the requested outcome, behavior to preserve and a check that would expose a wrong result. Inspect project rules, existing edits, entry point, callers and tests. Resolve assumptions from evidence. Ask only about material unresolved choices.
 - Follow a feature term from a directory, file or symbol through input, decisions, state, dependencies, effects and failures. Find who owns the rule and how other consumers use it. For a bug, reproduce it when feasible and trace the first incorrect value before adding a special case.
+- Before adding a function or feature, search the project for existing code that does the job: names, synonyms, input/output types and the owner of the data. Report the terms searched, the closest matches (`file:line`) and whether you reuse, extend or write new, with the reason. Do not merge code that only looks similar but changes for different reasons.
 - Measure the actual working files and touched functions **before** changing them. Note existing hot spots, competing responsibilities and hidden dependencies. For refactors, capture representative behavior first.
 
 ## During implementation

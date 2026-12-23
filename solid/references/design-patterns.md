@@ -1,5 +1,13 @@
 # Design Patterns
 
+## Contents
+
+- [What Are Design Patterns?](#what-are-design-patterns) · [WARNING: Don't Force Patterns](#warning-dont-force-patterns) · [When to Use Patterns](#when-to-use-patterns)
+- [Creational Patterns](#creational-patterns) — Singleton, Factory, Builder, Prototype
+- [Structural Patterns](#structural-patterns) — Adapter, Decorator, Proxy, Composite
+- [Behavioral Patterns](#behavioral-patterns) — Strategy, Observer, Template Method, Command
+- [Pattern Awareness](#pattern-awareness) · [Anti-Patterns to Avoid](#anti-patterns-to-avoid)
+
 ## What Are Design Patterns?
 
 Reusable solutions to common design problems. A shared vocabulary for discussing design.

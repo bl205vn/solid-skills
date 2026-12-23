@@ -1,5 +1,13 @@
 # Object-Oriented Design
 
+## Contents
+
+- [Responsibility-Driven Design (RDD)](#responsibility-driven-design-rdd) · [Tell, Don't Ask](#tell-dont-ask)
+- [State ownership and lifetime](#state-ownership-and-lifetime) · [Design by Contract (DbC)](#design-by-contract-dbc)
+- [Composition Over Inheritance](#composition-over-inheritance) · [The Law of Demeter](#the-law-of-demeter-principle-of-least-knowledge)
+- [Encapsulation](#encapsulation) · [Polymorphism](#polymorphism)
+- [Value Objects vs Entities](#value-objects-vs-entities) · [Aggregates](#aggregates)
+
 ## Responsibility-Driven Design (RDD)
 
 The key insight: **Objects are defined by their responsibilities, not their data.**

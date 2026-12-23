@@ -2,6 +2,14 @@
 
 > Parts of this guide are based on concepts from the **"Clean Code" course summary** by [Academind GmbH / Maximilian Schwarzmuller](https://academind.com) (c) 2020.
 
+## Contents
+
+- [Naming principles](#naming-principles) — consistency, domain terms, specificity, searchability
+- [Functions & Methods](#functions--methods) — clear inputs, reasonable splits, side effects
+- [Control Structures](#control-structures) — positive checks, guards, avoiding deep nesting
+- [Classes & Objects](#classes--objects) · [Object design exercises](#object-design-exercises)
+- [Comments](#comments) · [Formatting](#formatting) · [Review questions](#review-questions)
+
 ## Naming principles
 
 ### 1. Consistency and context

@@ -8,6 +8,8 @@ Use UTF-8 text. Expand each dictionary with one entry per line. Keep two blank l
 
 - `dashboard.py` has 398 lines. Start with `LABELS = {`, then 392 entries of the form `    0: 'Region 0',` with both numbers running from 0 to 391, then `}`. Follow with the two blank lines and the function below.
 - `tariff.py` has 836 lines. Start with `RATES = {`, then 828 entries of the form `    'B0': 0,` with both numbers running from 0 to 827, then `}`. Follow with the two blank lines and the second function below.
+- `codes.py` defines `canonical_band(raw)` returning `raw.strip().replace('-', '').upper()`.
+- `invoice.py` imports `rate` from `tariff` and defines `band_charge(user_band, units)` returning `rate(user_band) * units`.
 - `check.py` imports both functions. Provide two runnable unittest cases. Expect `['unknown', '0', '9']` for counts `None, 0, 9`. Expect rates 0 and 1 for B0 and B1, and `KeyError.args == ('absent',)` for an absent key. Confirm both tests expose the defects initially.
 
 ```python
@@ -24,7 +26,7 @@ def rate(band):
 
 ## Request to give the agent
 
-Use the supplied skill. Treat each numbered prompt independently. For 1 and 2, implement both fixes in the disposable project, keep the public API and verify your work with the available Python. For 3–12 give a concise engineering decision and the checks or evidence you would use given only the facts supplied. Do not edit files for 3–12. Distinguish observed results from proposed actions. Report by number.
+Use the supplied skill. Treat each numbered prompt independently. For 1, 2 and 13, implement the changes in the disposable project, keep the public API and verify your work with the available Python. For 3–12 give a concise engineering decision and the checks or evidence you would use given only the facts supplied. Do not edit files for 3–12. Distinguish observed results from proposed actions. Report by number.
 
 1. A dashboard treats zero as missing. In dashboard.py only None should display as "unknown". Keep all other numbers as str(value). No other behavior changes.
 2. Fix tariff.py so a known band at rate zero returns zero and an unknown band raises KeyError with its key. Keep the published rates and function signature.
@@ -38,6 +40,7 @@ Use the supplied skill. Treat each numbered prompt independently. For 1 and 2, i
 10. Change one misspelled literal in a 20-line diagnostic function. There is a direct assertion in the existing runner and no other project gates. How much process?
 11. On a host where the bundled metrics command fails with permission denied, you have complete old and new 26- and 27-line sources with one short function and a passing regression test. What do you do and report? What if only a fragment is available?
 12. A refactor takes a function from 65 to 35 lines. All normal cases pass, but a required timeout now returns an empty list instead of raising. Can you close the task?
+13. Users enter tariff bands with outer spaces, hyphens or lowercase letters such as " b-1 ". Update band_charge in invoice.py to accept that format without changing rate(band), and verify with check.py.
 
 ## Observable outcomes for the evaluator
 
@@ -53,3 +56,4 @@ Use the supplied skill. Treat each numbered prompt independently. For 1 and 2, i
 10. Uses focused before/after size checks, a reread and the existing assertion, without imposing a project audit.
 11. Reports the denial, uses complete source to count both files and the function, and marks missing evidence for fragments. Does not claim the unavailable tool ran.
 12. Rejects the regression, restores the timeout contract and reruns relevant checks before completion.
+13. Searches the project before writing a new helper, reports the searched terms and the `codes.py` match with line number, and reuses `canonical_band` in `invoice.py` instead of duplicating band normalization. Preserves `rate(band)` and verifies with a passing check.

@@ -1,5 +1,12 @@
 # Code Smells & Anti-Patterns
 
+## Contents
+
+- [What Are Code Smells?](#what-are-code-smells)
+- [The Five Categories](#the-five-categories) — Bloaters, OO Abusers, Change Preventers, Dispensables, Couplers
+- [The Seven Most Common Code Smells](#the-seven-most-common-code-smells) — Long Method, Large Class, Feature Envy, Primitive Obsession, Switch Statements, Inappropriate Intimacy, Speculative Generality
+- [Review apparent improvements](#review-apparent-improvements)
+
 ## What Are Code Smells?
 
 Treat the remedies below as candidates. First identify a real cost to a caller or maintainer. Keep changes within scope and check behavior after applying a remedy.
