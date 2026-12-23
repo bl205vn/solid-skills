@@ -61,6 +61,8 @@ MUST NOT claim completion or compliance with a required check missing or failed.
 
 ## Read only for the decision at hand
 
+Skip these when the rules above already settle the change; open only the specific reference needed for an active design or testing tradeoff.
+
 - [Clean code](references/clean-code.md) and [code smells](references/code-smells.md) for naming, control flow and suspicious extractions.
 - [SOLID](references/solid-principles.md) and [object design](references/object-design.md) for contracts, state and lifetimes.
 - [Complexity](references/complexity.md), [architecture](references/architecture.md) and [patterns](references/design-patterns.md) for shared rules, module boundaries and indirection.
